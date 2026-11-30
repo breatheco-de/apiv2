@@ -55,6 +55,7 @@ from .serializers import (
     SurveyQuestionTemplateSerializer,
     SurveyPUTSerializer,
     SurveyResponseSerializer,
+    SurveyResponseSmallSerializer,
     SurveyStudySerializer,
     SurveyStudySmallSerializer,
     SurveySerializer,
@@ -1563,16 +1564,20 @@ class AcademySurveyResponseView(APIView, HeaderLimitOffsetPagination, GenerateLo
     @capable_of("read_survey")
     def get(self, request, academy_id=None, response_id=None):
         if response_id is not None:
-            item = SurveyResponse.objects.filter(
-                id=response_id, survey_config__academy__id=academy_id
-            ).first()
+            item = (
+                SurveyResponse.objects.filter(id=response_id, survey_config__academy__id=academy_id)
+                .select_related("user", "survey_study", "survey_config")
+                .first()
+            )
             if not item:
                 raise NotFound("Survey response not found")
 
-            serializer = SurveyResponseSerializer(item)
+            serializer = SurveyResponseSmallSerializer(item)
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        items = SurveyResponse.objects.filter(survey_config__academy__id=academy_id)
+        items = SurveyResponse.objects.filter(survey_config__academy__id=academy_id).select_related(
+            "user", "survey_study", "survey_config"
+        )
 
         # Relationships-based filters (user, survey_config)
         lookups = self.generate_lookups(request, relationships=["user", "survey_config"], many_relationships=["user", "survey_config"])
@@ -1604,8 +1609,8 @@ class AcademySurveyResponseView(APIView, HeaderLimitOffsetPagination, GenerateLo
 
         page = self.paginate_queryset(items, request)
         if page is not None:
-            serializer = SurveyResponseSerializer(page, many=True)
+            serializer = SurveyResponseSmallSerializer(page, many=True)
             return self.get_paginated_response(serializer.data)
 
-        serializer = SurveyResponseSerializer(items, many=True)
+        serializer = SurveyResponseSmallSerializer(items, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

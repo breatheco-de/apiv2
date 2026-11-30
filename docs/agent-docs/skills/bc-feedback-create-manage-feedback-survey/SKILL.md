@@ -339,6 +339,10 @@ Response:
 
 - Method: `GET`
 - Path: `/v1/feedback/academy/survey/response?survey_config=88&status=ANSWERED&cohort_id=345&limit=20&offset=0`
+- `GET /v1/feedback/academy/survey/response/{response_id}` returns the same object shape.
+- `user` is a tiny object (`id`, `first_name`, `last_name`) so the frontend can show the respondent name.
+- `survey_study` is a tiny object (`id`, `slug`, `title`) so the frontend can show the campaign name. It is `null` when the response has no study.
+- `survey_config` stays a numeric id.
 
 Response:
 
@@ -351,8 +355,16 @@ Response:
     {
       "id": 9123,
       "survey_config": 88,
-      "survey_study": 34,
-      "user": 501,
+      "survey_study": {
+        "id": 34,
+        "slug": "nps-q2-2026",
+        "title": "NPS Campaign Q2 2026"
+      },
+      "user": {
+        "id": 501,
+        "first_name": "Ana",
+        "last_name": "Lopez"
+      },
       "status": "ANSWERED",
       "trigger_context": {
         "trigger_type": "course_completed",

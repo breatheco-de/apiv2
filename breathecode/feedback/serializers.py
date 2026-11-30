@@ -745,6 +745,60 @@ class SurveyConfigurationSerializer(serializers.ModelSerializer):
         return data
 
 
+class UserTinySerializer(serpy.Serializer):
+    """Minimal user payload so staff can display who answered a survey."""
+
+    id = serpy.Field()
+    first_name = serpy.Field()
+    last_name = serpy.Field()
+
+
+class SurveyStudyTinySerializer(serpy.Serializer):
+    """Minimal study payload so staff can display the campaign name."""
+
+    id = serpy.Field()
+    slug = serpy.Field()
+    title = serpy.Field()
+
+
+def build_answers_detail(obj):
+    """
+    Human-readable answers: ordered list of {id, question, answer}.
+
+    `question` comes from `survey_config.questions['questions']`.
+    `answer` is the submitted value (int for likert, str for open_question).
+    """
+    if not obj or not getattr(obj, "survey_config", None):
+        return []
+
+    answers = obj.answers or {}
+    if not isinstance(answers, dict):
+        return []
+
+    raw_questions = (obj.survey_config.questions or {}).get("questions", []) or []
+    questions_by_id = {}
+    if isinstance(raw_questions, list):
+        for question in raw_questions:
+            if isinstance(question, dict) and question.get("id"):
+                questions_by_id[question["id"]] = question
+
+    ordered_ids = []
+    if isinstance(raw_questions, list):
+        for question in raw_questions:
+            question_id = question.get("id") if isinstance(question, dict) else None
+            if question_id and question_id in answers:
+                ordered_ids.append(question_id)
+
+    for question_id in answers.keys():
+        if question_id not in ordered_ids:
+            ordered_ids.append(question_id)
+
+    return [
+        {"id": question_id, "question": questions_by_id.get(question_id), "answer": answers.get(question_id)}
+        for question_id in ordered_ids
+    ]
+
+
 class SurveyResponseSerializer(serializers.ModelSerializer):
     """Serializer for survey responses."""
 
@@ -784,39 +838,30 @@ class SurveyResponseSerializer(serializers.ModelSerializer):
         ]
 
     def get_answers_detail(self, obj):
-        """
-        Human-readable answers: ordered list of {id, question, answer}.
+        """Human-readable answers: ordered list of {id, question, answer}."""
+        return build_answers_detail(obj)
 
-        - `question` is the original question dict from `survey_config.questions['questions']`
-          (can include `en/es` translations if you store them that way).
-        - `answer` is the raw value the user submitted (int for likert, str for open_question, etc).
-        """
-        if not obj or not getattr(obj, "survey_config", None):
-            return []
 
-        answers = obj.answers or {}
-        if not isinstance(answers, dict):
-            return []
+class SurveyResponseSmallSerializer(serpy.Serializer):
+    """Staff GET payload for a survey response, with display names for user and study."""
 
-        raw_questions = (obj.survey_config.questions or {}).get("questions", []) or []
-        questions_by_id = {}
-        if isinstance(raw_questions, list):
-            for q in raw_questions:
-                if isinstance(q, dict) and q.get("id"):
-                    questions_by_id[q["id"]] = q
+    id = serpy.Field()
+    survey_config = serpy.Field(attr="survey_config_id")
+    survey_study = SurveyStudyTinySerializer(required=False)
+    user = UserTinySerializer()
+    token = serpy.Field()
+    trigger_context = serpy.Field()
+    questions_snapshot = serpy.Field()
+    answers = serpy.Field()
+    answers_detail = serpy.MethodField()
+    status = serpy.Field()
+    created_at = serpy.Field()
+    opened_at = serpy.Field()
+    email_opened_at = serpy.Field()
+    answered_at = serpy.Field()
 
-        ordered_ids = []
-        if isinstance(raw_questions, list):
-            for q in raw_questions:
-                qid = q.get("id") if isinstance(q, dict) else None
-                if qid and qid in answers:
-                    ordered_ids.append(qid)
-
-        for qid in answers.keys():
-            if qid not in ordered_ids:
-                ordered_ids.append(qid)
-
-        return [{"id": qid, "question": questions_by_id.get(qid), "answer": answers.get(qid)} for qid in ordered_ids]
+    def get_answers_detail(self, obj):
+        return build_answers_detail(obj)
 
 
 class SurveyQuestionTemplateSerializer(serializers.ModelSerializer):
