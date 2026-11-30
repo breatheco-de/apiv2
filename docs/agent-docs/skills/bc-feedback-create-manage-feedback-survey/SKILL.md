@@ -15,7 +15,7 @@ Do NOT use this skill for legacy cohort surveys built on `Survey`/`Answer`/`Surv
 ## Concepts
 
 - `SurveyQuestionTemplate`: reusable questions JSON.
-- `SurveyConfiguration`: trigger and scope definition (`trigger_type`, `cohorts`, `asset_slugs`, `syllabus`).
+- `SurveyConfiguration`: trigger and scope definition (`trigger_type`, `cohorts`, `asset_slugs`, `syllabus`). `trigger_type` is nullable; `null` means a manual, list-based configuration that is only sent through `send_emails`.
 - `SurveyStudy`: campaign wrapper with status, time window, limits, and aggregate `stats`.
 - `SurveyResponse`: one response per user per study (for `send_emails`), with status and answers.
 - `send_emails` distribution:
@@ -57,6 +57,7 @@ flowchart LR
    - `POST /v1/feedback/academy/survey/configuration`
    - Use either `template` or inline `questions`.
    - Set `trigger_type` and optional filters (`cohorts`, `syllabus`, `asset_slugs`).
+   - Use `trigger_type: null` for manual campaigns that will be sent with `send_emails`. Use a realtime trigger only for automatic campaigns.
    - Save `configuration_id` values.
 
 4. Create study and attach configurations.
@@ -69,7 +70,7 @@ flowchart LR
    - Ensure linked configurations contain valid questions and share one `trigger_type`.
 
 6. Distribute surveys.
-   - Manual campaign:
+   - Manual campaign (configurations with `trigger_type: null`):
      - `POST /v1/feedback/academy/survey/study/{study_id}/send_emails`
      - Provide `user_ids`, `cohort_id`, or `cohort_ids`.
      - Optionally set `callback` and `dry_run`.
@@ -222,6 +223,27 @@ Response:
 }
 ```
 
+### Create configuration (manual, no trigger)
+
+- Method: `POST`
+- Path: `/v1/feedback/academy/survey/configuration`
+- Use `trigger_type: null` so the configuration is only sent when staff call `send_emails` on a study.
+
+Request:
+
+```json
+{
+  "trigger_type": null,
+  "template": 41,
+  "is_active": true,
+  "cohorts": [],
+  "asset_slugs": [],
+  "syllabus": {}
+}
+```
+
+Automatic triggers never fire for a configuration with `trigger_type: null`.
+
 ### Create study
 
 - Method: `POST`
@@ -317,6 +339,10 @@ Response:
 
 - Method: `GET`
 - Path: `/v1/feedback/academy/survey/response?survey_config=88&status=ANSWERED&cohort_id=345&limit=20&offset=0`
+- `GET /v1/feedback/academy/survey/response/{response_id}` returns the same object shape.
+- `user` is a tiny object (`id`, `first_name`, `last_name`) so the frontend can show the respondent name.
+- `survey_study` is a tiny object (`id`, `slug`, `title`) so the frontend can show the campaign name. It is `null` when the response has no study.
+- `survey_config` stays a numeric id.
 
 Response:
 
@@ -329,8 +355,16 @@ Response:
     {
       "id": 9123,
       "survey_config": 88,
-      "survey_study": 34,
-      "user": 501,
+      "survey_study": {
+        "id": 34,
+        "slug": "nps-q2-2026",
+        "title": "NPS Campaign Q2 2026"
+      },
+      "user": {
+        "id": 501,
+        "first_name": "Ana",
+        "last_name": "Lopez"
+      },
       "status": "ANSWERED",
       "trigger_context": {
         "trigger_type": "course_completed",
@@ -371,6 +405,7 @@ Response:
 - Mixed trigger types in one study:
   - Study validation fails.
   - Keep each study to one trigger type.
+  - `null` counts as its own type. A manual configuration (`trigger_type: null`) cannot be mixed with a realtime configuration in the same study; create a separate study for each.
 
 - Activation blocked:
   - Study activation fails if configuration has no questions.
