@@ -1209,6 +1209,7 @@ class SurveyStudySendEmailsView(APIView):
     - distribute users across the study SurveyConfigurations using round-robin (equitable split)
     - enqueue `send_survey_response_email` Celery task for each created response
     - store optional `callback` in trigger_context and append it to the email LINK as `?callback=...`
+    - store `cohort_id` in trigger_context when the recipient comes from `cohort_id` or `cohort_ids`
     """
 
     @capable_of("crud_survey")
@@ -1245,6 +1246,7 @@ class SurveyStudySendEmailsView(APIView):
         if cohort_id is not None:
             cohort_ids = [cohort_id]
 
+        user_cohort_ids = {}
         if cohort_ids is not None:
             if not isinstance(cohort_ids, list) or len(cohort_ids) == 0:
                 raise ValidationException(
@@ -1256,15 +1258,40 @@ class SurveyStudySendEmailsView(APIView):
                     slug="invalid-cohort-ids",
                 )
 
+            try:
+                normalized_cohort_ids = [int(value) for value in cohort_ids]
+            except (TypeError, ValueError):
+                raise ValidationException(
+                    translation(
+                        en="cohort_ids must be a non-empty list of integers",
+                        es="cohort_ids debe ser una lista no vacía de enteros",
+                    ),
+                    code=400,
+                    slug="invalid-cohort-ids",
+                )
+
+            cohort_rank = {}
+            for index, value in enumerate(normalized_cohort_ids):
+                cohort_rank.setdefault(value, index)
+
             cohort_user_ids = list(
                 CohortUser.objects.filter(
-                    cohort__id__in=cohort_ids,
+                    cohort__id__in=normalized_cohort_ids,
                     role="STUDENT",
                     educational_status__in=["ACTIVE", "GRADUATED"],
                 )
                 .values_list("user_id", flat=True)
                 .distinct()
             )
+            for member_user_id, member_cohort_id in CohortUser.objects.filter(
+                user_id__in=cohort_user_ids,
+                cohort__id__in=normalized_cohort_ids,
+                role="STUDENT",
+                educational_status__in=["ACTIVE", "GRADUATED"],
+            ).values_list("user_id", "cohort_id"):
+                current_cohort_id = user_cohort_ids.get(member_user_id)
+                if current_cohort_id is None or cohort_rank[member_cohort_id] < cohort_rank[current_cohort_id]:
+                    user_cohort_ids[member_user_id] = member_cohort_id
 
             # merge cohort users with provided user_ids
             if user_ids and not isinstance(user_ids, list):
@@ -1362,6 +1389,9 @@ class SurveyStudySendEmailsView(APIView):
 
             config = configs[i % len(configs)]
             context = {"source": "study_email"}
+            response_cohort_id = user_cohort_ids.get(uid)
+            if response_cohort_id is not None:
+                context["cohort_id"] = response_cohort_id
             if callback:
                 context["callback"] = callback
 
