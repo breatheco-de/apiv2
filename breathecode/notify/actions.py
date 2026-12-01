@@ -38,6 +38,10 @@ VERIFY_EMAIL_VARIANT_KEYS = {
     "generic": ("SUBJECT", "MESSAGE"),
 }
 
+def resolve_company_logo(url):
+    """Return absolute https logo URL, or None so templates can apply their default."""
+    return url if isinstance(url, str) and url.startswith("https://") else None
+
 
 def apply_verify_email_variant(data: dict) -> dict:
     """
@@ -180,7 +184,7 @@ def send_slack(slug, slackuser=None, team=None, slackchannel=None, data=None, ac
     if academy:
         data["COMPANY_INFO_EMAIL"] = academy.feedback_email
         data["COMPANY_LEGAL_NAME"] = academy.legal_name or academy.name
-        data["COMPANY_LOGO"] = academy.logo_url
+        data["COMPANY_LOGO"] = resolve_company_logo(academy.logo_url)
         data["COMPANY_NAME"] = academy.name
 
         if "heading" not in data:
@@ -322,13 +326,18 @@ def get_template_content(slug, data=None, formats=None, inline_css=False, academ
         # This preserves academy template_variables overrides (global.* and template.*)
         z.setdefault("COMPANY_INFO_EMAIL", academy.feedback_email)
         z.setdefault("COMPANY_LEGAL_NAME", academy.legal_name or academy.name)
-        z.setdefault("COMPANY_LOGO", academy.logo_url)
         z.setdefault("COMPANY_NAME", academy.name)
         z.setdefault("DOMAIN_NAME", academy.website_url)
         z.setdefault("PLATFORM_DESCRIPTION", academy.platform_description)
 
         if "heading" not in z:
             z["heading"] = academy.name
+
+        logo = resolve_company_logo(z.get("COMPANY_LOGO") or academy.logo_url)
+        if logo:
+            z["COMPANY_LOGO"] = logo
+        else:
+            z.pop("COMPANY_LOGO", None)
 
     if formats is None or "email" in formats:
         if "SUBJECT" in z:
