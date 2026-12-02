@@ -1812,7 +1812,7 @@ class MemberPostTestSuite(AuthTestCase):
                     "dude@dude.dude",
                     {
                         "email": "dude@dude.dude",
-                        "subject": f"{model.academy.name} is inviting you to {model.academy.slug}.4Geeks.com",
+                        "subject": f"{model.academy.name} is inviting you to {os.getenv('APP_URL', 'https://4geeks.com').removeprefix('https://').removeprefix('http://').rstrip('/')}",
                         "LINK": url,
                         "FIRST_NAME": "Kenny",
                     },
@@ -2041,7 +2041,7 @@ class MemberPostTestSuite(AuthTestCase):
                     "dude2@dude.dude",
                     {
                         "email": "dude2@dude.dude",
-                        "subject": f"{model.academy.name} is inviting you to {model.academy.slug}.4Geeks.com",
+                        "subject": f"{model.academy.name} is inviting you to {os.getenv('APP_URL', 'https://4geeks.com').removeprefix('https://').removeprefix('http://').rstrip('/')}",
                         "LINK": url,
                         "FIRST_NAME": "Kenny",
                     },
