@@ -96,7 +96,7 @@ def test_with_online_meeting_url(bc: Breathecode, fake, mock_head_request):
 def test_with_booking_url(bc: Breathecode, fake, mock_head_request):
     mock_head_request(request1=False, request2=False)
 
-    model = bc.database.create(mentor_profile={"booking_url": "https://calendly.com/" + fake.slug()})
+    model = bc.database.create(mentor_profile={"booking_url": fake.url()})
 
     check_mentorship_profile.delay(1)
 
@@ -138,6 +138,33 @@ def test_all_ok(bc: Breathecode, fake, mock_head_request):
         mentor_profile={
             "online_meeting_url": fake.url(),
             "booking_url": "https://calendly.com/" + fake.slug(),
+        },
+        syllabus=1,
+    )
+
+    check_mentorship_profile.delay(1)
+
+    assert logging.Logger.error.call_args_list == []
+    assert bc.database.list_of("mentorship.MentorProfile") == [
+        {
+            **bc.format.to_dict(model.mentor_profile),
+            "availability_report": [],
+        }
+    ]
+
+    assert requests.head.call_args_list == [
+        call(model.mentor_profile.online_meeting_url, timeout=30),
+        call(model.mentor_profile.booking_url, timeout=30),
+    ]
+
+
+def test_all_ok_non_calendly_booking_url(bc: Breathecode, fake, mock_head_request):
+    mock_head_request(request1=True, request2=True)
+
+    model = bc.database.create(
+        mentor_profile={
+            "online_meeting_url": fake.url(),
+            "booking_url": fake.url(),
         },
         syllabus=1,
     )
