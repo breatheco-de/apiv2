@@ -288,7 +288,7 @@ class AuthenticateTestSuite(MentorshipTestCase):
             {
                 "status": x,
                 "online_meeting_url": self.bc.fake.url(),
-                "booking_url": self.bc.fake.url(),
+                "booking_url": "https://calendly.com/mentor/session",
             }
             for x in ["ACTIVE", "UNLISTED"]
         ]
@@ -316,6 +316,44 @@ class AuthenticateTestSuite(MentorshipTestCase):
 
             self.assertEqual(content, expected)
             self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                self.bc.database.list_of("mentorship.MentorProfile"),
+                [
+                    self.bc.format.to_dict(model.mentor_profile),
+                ],
+            )
+
+            # teardown
+            self.bc.database.delete("mentorship.MentorProfile")
+
+    """
+    🔽🔽🔽 GET good statuses with a non-calendly booking url redirects
+    """
+
+    @patch("breathecode.mentorship.actions.mentor_is_ready", MagicMock())
+    def test_with_mentor_profile__good_statuses__non_calendly_booking_url_redirects(self):
+        booking_url = "https://cal.com/mentor/session"
+        cases = [
+            {
+                "status": x,
+                "online_meeting_url": self.bc.fake.url(),
+                "booking_url": booking_url,
+            }
+            for x in ["ACTIVE", "UNLISTED"]
+        ]
+
+        for mentor_profile in cases:
+            model = self.bc.database.create(user=1, token=1, mentor_profile=mentor_profile)
+
+            querystring = self.bc.format.to_querystring({"token": model.token.key})
+            url = (
+                reverse_lazy("mentorship_shortner:slug", kwargs={"mentor_slug": model.mentor_profile.slug})
+                + f"?{querystring}"
+            )
+            response = self.client.get(url)
+
+            self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+            self.assertEqual(response.url, booking_url)
             self.assertEqual(
                 self.bc.database.list_of("mentorship.MentorProfile"),
                 [

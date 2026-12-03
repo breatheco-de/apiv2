@@ -196,6 +196,10 @@ def forward_booking_url(request, mentor_slug, token):
         )
 
     booking_url = mentor.booking_url
+    hostname = (urllib.parse.urlparse(booking_url).hostname or "").lower()
+    if hostname != "calendly.com" and not hostname.endswith(".calendly.com"):
+        return HttpResponseRedirect(booking_url)
+
     if "?" not in booking_url:
         booking_url += "?"
 
@@ -252,6 +256,10 @@ def forward_booking_url_by_service(request, mentor_slug, token):
         )
 
     booking_url = mentor.booking_url
+    hostname = (urllib.parse.urlparse(booking_url).hostname or "").lower()
+    if hostname != "calendly.com" and not hostname.endswith(".calendly.com"):
+        return HttpResponseRedirect(booking_url)
+
     if "?" not in booking_url:
         booking_url += "?"
 
