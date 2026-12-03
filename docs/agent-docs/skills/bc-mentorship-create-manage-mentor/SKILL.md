@@ -1,6 +1,6 @@
 ---
 name: bc-mentorship-create-manage-mentor
-description: Use when creating or activating an academy mentorship service and mentor profile (Calendly booking, backup meeting URL, syllabus, ACTIVE/UNLISTED); do NOT use for student booking/join URLs, session activity review, or mentorship billing.
+description: Use when creating or activating an academy mentorship service and mentor profile (booking URL, backup meeting URL, syllabus, ACTIVE/UNLISTED); do NOT use for student booking/join URLs, session activity review, or mentorship billing.
 requires:
   - bc-authenticate-staff-authentication
   - bc-authenticate-staff-invites
@@ -16,7 +16,7 @@ Use when staff need to **create a mentorship service**, **create a mentor for an
 
 - **One mentor profile = one academy.** The `Academy` header sets academy on create. The same user may have another profile in a different academy; each profile needs a **unique** public `slug`.
 - **Services** are academy-owned offerings (e.g. career coaching). Mentors offer services via a list of service IDs.
-- **Calendly-only booking.** `booking_url` must contain `https://calendly.com` before status can become `ACTIVE` or `UNLISTED`. Other schedulers are not supported for self-serve booking.
+- **Any booking URL.** `booking_url` can be any reachable URL before status becomes `ACTIVE` or `UNLISTED`. A `calendly.com` URL is embedded on the book page and creates a session through the Calendly webhook. Any other URL redirects the student there and does not create a `MentorshipSession`.
 - **Backup vs live room.** `online_meeting_url` on the mentor is a **backup** (any reachable URL: Meet, Zoom, etc.). The live room for a session comes from the service `video_provider` (`GOOGLE_MEET` or `DAILY`), or from Calendly’s join URL when present. Do not treat the backup URL as the primary room source.
 - **Multi-academy Calendly.** Reusing the same Calendly URL across **different** academies is allowed. Never create two profiles in the **same** academy that share the same Calendly URL or mentor email — webhook mentor matching uses `.first()` and can attach sessions to the wrong profile. Prefer distinct Calendly URLs per profile when practical.
 - **ProfileAcademy required.** The mentor’s user must have a ProfileAcademy in that academy (name/email resolution and updates depend on it).
@@ -44,7 +44,7 @@ Use when staff need to **create a mentorship service**, **create a mentor for an
 ### Step 3 — Configure and activate
 
 1. `PUT /v1/mentorship/academy/mentor/{mentor_id}` with:
-   - `booking_url`: Calendly URL containing `https://calendly.com`
+   - `booking_url`: any reachable scheduler URL. Use `https://calendly.com/...` when the session must be created automatically.
    - `online_meeting_url`: backup meeting URL
    - `syllabus`: array of syllabus ids (at least one)
    - `services`: service ids if changing
@@ -184,7 +184,7 @@ Mentor list query filters (optional): `services` (service slugs, comma-separated
 
 | Observation | What to do |
 |-------------|------------|
-| Activation error: booking_url must point to calendly | Set `booking_url` to a URL containing `https://calendly.com`. Do not use Cal.com or other schedulers for activation. |
+| Activation error: missing booking_url | Set `booking_url` to a reachable scheduler URL, then retry ACTIVE/UNLISTED. Calendly creates the session after booking; other URLs only redirect the student. |
 | Activation error: missing online_meeting_url | Set any reachable backup meeting URL, then retry ACTIVE/UNLISTED. |
 | Activation error: no syllabus | Attach at least one syllabus id on PUT, then retry. |
 | Activation error: booking/meeting URL failing | Fix the URL so it responds successfully to health checks; clear bad availability report by correcting URLs and re-checking. |
@@ -201,6 +201,6 @@ Mentor list query filters (optional): `services` (service slugs, comma-separated
 2. Mentor user has ProfileAcademy in the academy (invited if needed).
 3. Mentorship service exists (`id` saved); `video_provider` is `GOOGLE_MEET` or `DAILY`.
 4. Mentor created with unique `slug`, `user`, `price_per_hour`, `services`.
-5. PUT set Calendly `booking_url`, backup `online_meeting_url`, and ≥1 syllabus.
+5. PUT set `booking_url`, backup `online_meeting_url`, and ≥1 syllabus. Use Calendly when the session must be created automatically.
 6. Status set to `ACTIVE` or `UNLISTED` without readiness errors.
 7. GET mentor confirms configuration; no duplicate same-academy Calendly identity.

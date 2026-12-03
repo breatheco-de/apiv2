@@ -408,8 +408,8 @@ def mentor_is_ready(mentor: MentorProfile):
             f"Mentor {mentor.name} does not have backup online_meeting_url, update the value before activating."
         )
 
-    elif mentor.booking_url is None or "https://calendly.com" not in mentor.booking_url:
-        raise Exception(f"Mentor {mentor.name} booking_url must point to calendly, update the value before activating.")
+    elif mentor.booking_url is None or mentor.booking_url == "":
+        raise Exception(f"Mentor {mentor.name} does not have booking_url, update the value before activating.")
 
     elif len(mentor.syllabus.all()) == 0:
         raise Exception(f"Mentor {mentor.name} has no syllabus associated, update the value before activating.")
