@@ -26,6 +26,7 @@ theme:
 nav:
     - "index.md"
     - "4geeks-libraries.md"
+    - "ENGINEERING.md"
     - Getting started:
           # which version of python install
           - Set up:
@@ -106,6 +107,7 @@ nav:
     - Workflows:
           - "workflows/file-uploading.md"
     - Infrastructure:
+          - "ENGINEERING.md"
           - "infrastructure/journal.md"
           - "infrastructure/web.md"
           - "infrastructure/infra-env.md"
@@ -154,7 +156,11 @@ markdown_extensions:
           anchor_linenums: true
     - pymdownx.inlinehilite
     - pymdownx.snippets
-    - pymdownx.superfences
+    - pymdownx.superfences:
+          custom_fences:
+              - name: mermaid
+                class: mermaid
+                format: !!python/name:pymdownx.superfences.fence_code_format
 
 extra_css:
     - css/custom.css
