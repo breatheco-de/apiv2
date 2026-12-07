@@ -146,6 +146,152 @@ def apply_existing_learnpack_telemetry(task: Task, *, persist: bool = True) -> T
     return task
 
 
+def macro_related_cohort_ids(macro_cohort, *, user=None) -> set[int]:
+    """Cohort ids allowed as progress sources for a macro curriculum.
+
+    Includes the macro itself, its current micro_cohorts, and (when ``user`` is set)
+    any cohort where that user still has a CohortUser with ``source_macro_cohort=macro``
+    so retired micros keep feeding restores after Lucía-style swaps.
+    """
+    if macro_cohort is None:
+        return set()
+
+    ids = {macro_cohort.id}
+    ids.update(macro_cohort.micro_cohorts.values_list("id", flat=True))
+    if user is not None:
+        ids.update(
+            CohortUser.objects.filter(user=user, source_macro_cohort_id=macro_cohort.id).values_list(
+                "cohort_id", flat=True
+            )
+        )
+    return ids
+
+
+def apply_existing_task_progress(
+    task: Task,
+    *,
+    from_cohort=None,
+    macro_cohort=None,
+    persist: bool = True,
+) -> tuple[Task, str]:
+    """Restore progress on a pending target task from a DONE source task (same asset slug).
+
+    Returns (task, action) where action is one of:
+    - ``unchanged``
+    - ``copied`` (status/fields copied from source cohort task)
+    - ``telemetry_done`` / ``telemetry_linked`` (EXERCISE path via LearnPack)
+
+    Scope (first match wins):
+    - ``from_cohort``: only that source cohort (management command)
+    - ``macro_cohort``: any cohort related to that macro for this user
+    - otherwise: no cross-cohort copy (LearnPack telemetry may still apply)
+    """
+    if task is None:
+        return task, "unchanged"
+
+    if task.task_status == Task.TaskStatus.DONE:
+        return task, "unchanged"
+
+    telemetry_linked = False
+    if task.task_type == Task.TaskType.EXERCISE:
+        previous_status = task.task_status
+        previous_telemetry_id = task.telemetry_id
+        apply_existing_learnpack_telemetry(task, persist=persist)
+        if task.task_status != previous_status:
+            return task, "telemetry_done"
+        if task.telemetry_id != previous_telemetry_id:
+            telemetry_linked = True
+
+    source = None
+    if task.user_id and task.associated_slug:
+        qs = Task.objects.filter(
+            user_id=task.user_id,
+            associated_slug=task.associated_slug,
+            task_type=task.task_type,
+            task_status=Task.TaskStatus.DONE,
+        ).exclude(pk=task.pk)
+        if from_cohort is not None:
+            qs = qs.filter(cohort=from_cohort)
+        elif macro_cohort is not None:
+            qs = qs.filter(cohort_id__in=macro_related_cohort_ids(macro_cohort, user=task.user))
+            if task.cohort_id is not None:
+                qs = qs.exclude(cohort_id=task.cohort_id)
+        else:
+            # Without an explicit scope, do not copy across arbitrary cohorts.
+            qs = qs.none()
+        source = qs.order_by("-updated_at").first()
+
+    if source is None:
+        if telemetry_linked:
+            return task, "telemetry_linked"
+        return task, "unchanged"
+
+    task.task_status = source.task_status
+    task.revision_status = source.revision_status
+    task.delivered_at = source.delivered_at
+    task.reviewed_at = source.reviewed_at
+    task.opened_at = source.opened_at
+    task.read_at = source.read_at
+    task.description = source.description
+    task.github_url = source.github_url
+    task.live_url = source.live_url
+    task.subtasks = source.subtasks
+    task.delivered_flags = source.delivered_flags
+    if source.telemetry_id and task.telemetry_id != source.telemetry_id:
+        task.telemetry_id = source.telemetry_id
+
+    if persist and task.pk:
+        task.save()
+
+    return task, "copied"
+
+
+def restore_cohort_user_task_progress(
+    cohort_user,
+    *,
+    create_missing_tasks: bool = True,
+    macro_cohort=None,
+) -> dict:
+    """Ensure syllabus tasks exist for a cohort user and restore DONE progress from the same macro.
+
+    Used by ``POST /v1/admissions/me/micro-cohorts/sync/{macro}`` after enrolling into micros.
+    Matching is by asset ``associated_slug`` + ``task_type`` (and LearnPack telemetry for exercises),
+    limited to cohorts related to ``macro_cohort`` (or ``cohort_user.source_macro_cohort``).
+    """
+    from breathecode.assignments.tasks import ensure_cohort_user_tasks
+
+    stats = {
+        "tasks_created": 0,
+        "copied": 0,
+        "telemetry_done": 0,
+        "telemetry_linked": 0,
+        "unchanged": 0,
+    }
+
+    if cohort_user is None:
+        return stats
+
+    if create_missing_tasks:
+        stats["tasks_created"] = ensure_cohort_user_tasks(cohort_user)
+
+    macro = macro_cohort or getattr(cohort_user, "source_macro_cohort", None)
+
+    pending = Task.objects.filter(
+        user_id=cohort_user.user_id,
+        cohort_id=cohort_user.cohort_id,
+        task_status=Task.TaskStatus.PENDING,
+    )
+
+    for task in pending.iterator():
+        _, action = apply_existing_task_progress(task, macro_cohort=macro, persist=True)
+        if action in stats:
+            stats[action] += 1
+        else:
+            stats["unchanged"] += 1
+
+    return stats
+
+
 # FIXME: this maybe is a deadcode
 def sync_student_tasks(user, cohort=None):
 

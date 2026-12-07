@@ -421,6 +421,86 @@ def test_sync__adds_missing_micros_with_their_source_macro(client, bc, student):
     assert micro_enrollment(student, second).source_macro_cohort_id == macro.cohort.id
 
 
+def test_sync__creates_tasks_and_restores_done_progress_from_old_micro(client, bc, student):
+    """Curriculum swap: old micro has DONE tasks; sync into replacement micro restores them by asset slug."""
+    old = create_micro(
+        bc,
+        slug="micro-course",
+        version=2,
+        days=[{"assignments": ["project-common"], "replits": ["exercise-common"]}],
+    )
+    macro = create_macro(
+        bc,
+        "macro-a",
+        [old],
+        {"micro-course": [{"assignments": [None], "replits": [None]}]},
+    )
+    enroll(bc, student, macro)
+    open_micro(client, student, old, macro)
+    approve(student, old, "project-common")
+    approve(student, old, "exercise-common")
+
+    new = create_micro(
+        bc,
+        slug="micro-course-v3",
+        version=1,
+        days=[{"assignments": ["project-common"], "replits": ["exercise-common"]}],
+    )
+    macro.cohort.micro_cohorts.set([new.cohort])
+    client.force_authenticate(student)
+
+    response = client.post(reverse_lazy("admissions:me_micro_cohorts_sync", kwargs={"macro_cohort_slug": "macro-a"}))
+
+    assert response.status_code < 400
+    body = response.json()
+    assert body["progress_restored"]["tasks_created"] >= 2
+    assert body["progress_restored"]["copied"] >= 2
+
+    new_tasks = micro_tasks(student, new)
+    assert new_tasks["project-common"].task_status == "DONE"
+    assert new_tasks["project-common"].revision_status == "APPROVED"
+    assert new_tasks["exercise-common"].task_status == "DONE"
+    assert micro_tasks(student, old)["project-common"].task_status == "DONE"
+
+
+def test_sync__restores_progress_when_already_enrolled_in_new_micro(client, bc, student):
+    """Re-running sync must heal students who already joined the new micro without progress."""
+    old = create_micro(
+        bc,
+        slug="micro-course",
+        version=2,
+        days=[{"assignments": ["project-common"]}],
+    )
+    new = create_micro(
+        bc,
+        slug="micro-course-v3",
+        version=1,
+        days=[{"assignments": ["project-common"]}],
+    )
+    macro = create_macro(bc, "macro-a", [new], {"micro-course-v3": [{"assignments": [None]}]})
+    enroll(bc, student, macro)
+    # Simulate leftover progress on the retired micro (not currently linked to the macro).
+    bc.database.create(
+        cohort_user={"user": student, "cohort": old.cohort, "role": "STUDENT", "source_macro_cohort": macro.cohort}
+    )
+    Task.objects.create(
+        user=student,
+        cohort=old.cohort,
+        associated_slug="project-common",
+        title="project-common",
+        task_type="PROJECT",
+        task_status="DONE",
+        revision_status="APPROVED",
+    )
+    client.force_authenticate(student)
+
+    response = client.post(reverse_lazy("admissions:me_micro_cohorts_sync", kwargs={"macro_cohort_slug": "macro-a"}))
+
+    assert response.status_code < 400
+    assert response.json()["progress_restored"]["copied"] >= 1
+    assert micro_tasks(student, new)["project-common"].task_status == "DONE"
+
+
 # -- micros that differ per macro (v2 / v3 of the same course) ---------------------------------------------
 
 
