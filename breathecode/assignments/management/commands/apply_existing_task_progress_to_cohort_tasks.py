@@ -1,17 +1,19 @@
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
 
-from breathecode.admissions.models import Cohort
-from breathecode.assignments.actions import apply_existing_task_progress, macro_related_cohort_ids
+from breathecode.admissions.models import Cohort, CohortUser
+from breathecode.assignments.actions import apply_existing_task_progress, source_macro_done_task_keys
 from breathecode.assignments.models import Task
+from breathecode.assignments.tasks import ensure_cohort_user_tasks
 
 
 class Command(BaseCommand):
     help = (
-        "Diagnose and restore task progress on a target cohort from DONE tasks "
-        "(same asset associated_slug + task_type), and from LearnPack telemetry for EXERCISE. "
-        "Use after micros were swapped or syllabus versions changed and progress looks lost. "
-        "Provide exactly one of --from-cohort (single source) or --macro (all related micros). "
+        "Create syllabus tasks that already have DONE on the source scope, then restore that "
+        "progress on the target (same associated_slug + task_type). "
+        "With --macro, sources are cohorts where the student has source_macro_cohort set "
+        "(not DONE on the macro itself, not LearnPack telemetry). Untouched syllabus assets "
+        "are not created. Provide exactly one of --from-cohort or --macro. "
         "If --macro matches the positional cohort, every current micro of that macro is healed. "
         "Dry-run by default; pass --apply to write changes."
     )
@@ -36,8 +38,8 @@ class Command(BaseCommand):
             type=str,
             default=None,
             help=(
-                "Macro cohort id or slug. Sources are that macro, its current micros, and any "
-                "cohort where the student still has source_macro_cohort pointing at it."
+                "Macro cohort id or slug. Sources are cohorts where the student has "
+                "source_macro_cohort pointing at this macro."
             ),
         )
         parser.add_argument(
@@ -79,9 +81,8 @@ class Command(BaseCommand):
             targets = [to_cohort]
 
         totals = {
+            "tasks_created": 0,
             "copied": 0,
-            "telemetry_done": 0,
-            "telemetry_linked": 0,
             "unchanged": 0,
             "missing_on_target": 0,
         }
@@ -100,14 +101,39 @@ class Command(BaseCommand):
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"{prefix}Done. targets={len(targets)} copied={totals['copied']} "
-                f"telemetry_done={totals['telemetry_done']} "
-                f"telemetry_linked={totals['telemetry_linked']} unchanged={totals['unchanged']} "
+                f"{prefix}Done. targets={len(targets)} tasks_created={totals['tasks_created']} "
+                f"copied={totals['copied']} unchanged={totals['unchanged']} "
                 f"missing_on_target={totals['missing_on_target']}"
             )
         )
 
     def _heal_target(self, *, target, from_cohort, macro_cohort, user, dry_run, prefix):
+        tasks_created = 0
+        if not dry_run:
+            cohort_users = CohortUser.objects.filter(cohort=target, role="STUDENT")
+            if user:
+                cohort_users = cohort_users.filter(user=user)
+            for cohort_user in cohort_users.iterator():
+                if from_cohort is not None:
+                    only_keys = set(
+                        Task.objects.filter(
+                            user=cohort_user.user,
+                            cohort=from_cohort,
+                            task_status=Task.TaskStatus.DONE,
+                        ).values_list("associated_slug", "task_type")
+                    )
+                else:
+                    only_keys = source_macro_done_task_keys(
+                        cohort_user.user,
+                        macro_cohort,
+                        exclude_cohort_id=target.id,
+                    )
+                tasks_created += ensure_cohort_user_tasks(cohort_user, only_keys=only_keys)
+        else:
+            self.stdout.write(
+                f"{prefix}Would create progressed syllabus tasks for students in " f"{target.slug} ({target.id})"
+            )
+
         pending = Task.objects.filter(
             cohort=target,
             task_status=Task.TaskStatus.PENDING,
@@ -125,8 +151,6 @@ class Command(BaseCommand):
         )
 
         copied = 0
-        telemetry_done = 0
-        telemetry_linked = 0
         unchanged = 0
 
         for task in pending.iterator():
@@ -145,18 +169,6 @@ class Command(BaseCommand):
                     f"{prefix}Task {task.id} user={task.user_id} type={task.task_type} "
                     f"slug={task.associated_slug} -> DONE (copied)"
                 )
-            elif action == "telemetry_done":
-                telemetry_done += 1
-                self.stdout.write(
-                    f"{prefix}Task {task.id} user={task.user_id} type={task.task_type} "
-                    f"slug={task.associated_slug} -> DONE (learnpack telemetry)"
-                )
-            elif action == "telemetry_linked":
-                telemetry_linked += 1
-                self.stdout.write(
-                    f"{prefix}Task {task.id} user={task.user_id} type={task.task_type} "
-                    f"slug={task.associated_slug} telemetry linked, still PENDING"
-                )
             else:
                 unchanged += 1
 
@@ -169,9 +181,8 @@ class Command(BaseCommand):
         )
 
         return {
+            "tasks_created": tasks_created,
             "copied": copied,
-            "telemetry_done": telemetry_done,
-            "telemetry_linked": telemetry_linked,
             "unchanged": unchanged,
             "missing_on_target": missing,
         }
@@ -181,7 +192,10 @@ class Command(BaseCommand):
         if from_cohort is not None:
             source_ids = {from_cohort.id}
         else:
-            source_ids = macro_related_cohort_ids(macro_cohort, user=user)
+            source_qs = CohortUser.objects.filter(source_macro_cohort_id=macro_cohort.id)
+            if user is not None:
+                source_qs = source_qs.filter(user=user)
+            source_ids = set(source_qs.values_list("cohort_id", flat=True))
             source_ids.discard(target.id)
 
         source_done = Task.objects.filter(

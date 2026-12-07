@@ -3402,9 +3402,9 @@ class UserMicroCohortsSyncView(APIView):
     """
     API endpoint for users to sync themselves to missing micro-cohorts.
 
-    Also creates missing syllabus Tasks on each micro and restores DONE progress
-    (and LearnPack telemetry for exercises) from other cohorts when the same
-    asset slug is already completed.
+    Also creates syllabus Tasks that already have DONE on a ``source_macro_cohort``
+    micro and copies that progress (same asset slug + task_type). Untouched assets
+    are left for the normal task-open flow. Does not use LearnPack telemetry.
     """
 
     permission_classes = [IsAuthenticated]
@@ -3475,8 +3475,6 @@ class UserMicroCohortsSyncView(APIView):
         progress_restored = {
             "tasks_created": 0,
             "copied": 0,
-            "telemetry_done": 0,
-            "telemetry_linked": 0,
             "unchanged": 0,
         }
 
@@ -3529,8 +3527,8 @@ class UserMicroCohortsSyncView(APIView):
                 )
                 logger.info(f"Added user {user.email} to micro-cohort {micro_cohort.name}")
 
-            # Create missing syllabus tasks and restore DONE progress / LearnPack telemetry
-            # only from cohorts related to this macro (not other programs).
+            # Create only progressed syllabus tasks and restore DONE from micros
+            # with source_macro_cohort pointing at this macro (not the macro itself).
             heal = restore_cohort_user_task_progress(
                 micro_cohort_user,
                 create_missing_tasks=True,

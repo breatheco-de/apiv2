@@ -83,7 +83,7 @@ def test_copies_project_revision_and_urls(database):
 
 
 @pytest.mark.django_db
-def test_exercise_prefers_learnpack_telemetry(database):
+def test_exercise_copies_from_done_task_not_telemetry(database):
     model = _two_cohorts(database)
     AssignmentTelemetry.objects.create(
         user=model.user,
@@ -111,8 +111,33 @@ def test_exercise_prefers_learnpack_telemetry(database):
     task, action = apply_existing_task_progress(target, from_cohort=model.cohort[0])
     task.refresh_from_db()
 
-    assert action == "telemetry_done"
+    assert action == "copied"
     assert task.task_status == "DONE"
+
+
+@pytest.mark.django_db
+def test_exercise_unchanged_when_only_telemetry_exists(database):
+    model = _two_cohorts(database)
+    AssignmentTelemetry.objects.create(
+        user=model.user,
+        asset_slug="speaking-with-ai",
+        completion_rate=100,
+        telemetry={"slug": "speaking-with-ai"},
+    )
+    target = Task.objects.create(
+        user=model.user,
+        cohort=model.cohort[1],
+        associated_slug="speaking-with-ai",
+        title="Speaking",
+        task_type="EXERCISE",
+        description="",
+    )
+
+    task, action = apply_existing_task_progress(target, from_cohort=model.cohort[0])
+    task.refresh_from_db()
+
+    assert action == "unchanged"
+    assert task.task_status == "PENDING"
 
 
 @pytest.mark.django_db
