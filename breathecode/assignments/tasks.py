@@ -205,7 +205,7 @@ def sync_pending_tasks_to_history_log(task_id: int = None, cohort_user_id: int =
     Sincroniza todas las tareas pendientes del usuario al history log cuando se abre un módulo.
     Esto asegura que el history log incluya todas las pending tasks en el momento en que el usuario abre el módulo.
     Reutiliza la lógica de set_cohort_user_assignments pero hace una sola actualización al final.
-    
+
     Args:
         task_id: ID de la tarea (opcional, se usa para obtener cohort_user si cohort_user_id no se proporciona)
         cohort_user_id: ID del cohort_user (opcional, si se proporciona se salta la búsqueda del task)
@@ -220,7 +220,7 @@ def sync_pending_tasks_to_history_log(task_id: int = None, cohort_user_id: int =
         if task_id is None:
             logger.error("Either task_id or cohort_user_id must be provided")
             return
-        
+
         logger.info(f"Executing sync_pending_tasks_to_history_log for task {task_id}")
         task = Task.objects.filter(id=task_id).first()
 
@@ -272,19 +272,15 @@ def sync_pending_tasks_to_history_log(task_id: int = None, cohort_user_id: int =
     )
 
 
-@task(bind=False, priority=TaskPriority.STUDENT.value)
-def sync_cohort_user_tasks(cohort_user_id: int, **_: Any):
-    logger.info(f"Executing sync_cohort_user_tasks for cohort user {cohort_user_id}")
-    cohort_user = CohortUser.objects.filter(id=cohort_user_id).first()
-
-    if not cohort_user:
-        logger.error("Cohort user not found")
-        return
-
-    cohort = cohort_user.cohort
+def ensure_cohort_user_tasks(cohort_user: CohortUser) -> int:
+    """Create missing syllabus Tasks for a CohortUser. Returns how many were created."""
     from breathecode.admissions.services.completion import get_effective_syllabus_json_for_cohort_user
 
-    syllabus_json = get_effective_syllabus_json_for_cohort_user(cohort_user)
+    if cohort_user is None:
+        return 0
+
+    cohort = cohort_user.cohort
+    syllabus_json = get_effective_syllabus_json_for_cohort_user(cohort_user) or {}
 
     all_cohort_tasks = []
 
@@ -293,8 +289,6 @@ def sync_cohort_user_tasks(cohort_user_id: int, **_: Any):
             return None
         return {
             "task_type": type,
-            "cohort": cohort.id,
-            "user": cohort_user.user.id,
             "associated_slug": assignment["slug"],
             "title": assignment.get("title") or assignment["slug"],
         }
@@ -328,6 +322,7 @@ def sync_cohort_user_tasks(cohort_user_id: int, **_: Any):
             if parsed:
                 all_cohort_tasks.append(parsed)
 
+    created = 0
     for cohort_task in all_cohort_tasks:
         user_task = Task.objects.filter(
             user=cohort_user.user,
@@ -337,15 +332,28 @@ def sync_cohort_user_tasks(cohort_user_id: int, **_: Any):
         ).first()
 
         if user_task is None:
-            user_task = Task(
+            Task(
                 user=cohort_user.user,
                 cohort=cohort,
                 associated_slug=cohort_task["associated_slug"],
                 title=cohort_task["title"],
                 task_type=cohort_task["task_type"],
-            )
-            user_task.save()
+            ).save()
+            created += 1
 
+    return created
+
+
+@task(bind=False, priority=TaskPriority.STUDENT.value)
+def sync_cohort_user_tasks(cohort_user_id: int, **_: Any):
+    logger.info(f"Executing sync_cohort_user_tasks for cohort user {cohort_user_id}")
+    cohort_user = CohortUser.objects.filter(id=cohort_user_id).first()
+
+    if not cohort_user:
+        logger.error("Cohort user not found")
+        return
+
+    ensure_cohort_user_tasks(cohort_user)
     logger.info(f"Cohort User {cohort_user_id} synced successfully")
 
 
