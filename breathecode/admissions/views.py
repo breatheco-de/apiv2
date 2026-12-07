@@ -174,12 +174,12 @@ def get_countries(request):
 def get_cities(request):
     """Get all cities available in the system, optionally filtered by country."""
     cities = City.objects.all().select_related("country")
-    
+
     # Filter by country code/id if provided (country uses code as primary key)
     country = request.GET.get("country")
     if country:
         cities = cities.filter(country__pk=country)
-    
+
     cities = cities.order_by("name")
     serializer = CitySerializer(cities, many=True)
     return Response(serializer.data)
@@ -188,7 +188,7 @@ def get_cities(request):
 class AcademyListView(APIView):
     """
     List all academies or create a new academy.
-    
+
     GET: List all academies (public)
     POST: Create a new academy (requires 'manage_organizations' permission)
     """
@@ -214,18 +214,18 @@ class AcademyListView(APIView):
     def post(self, request):
         """Create a new academy."""
         lang = get_user_language(request)
-        
+
         serializer = AcademyPOSTSerializer(data=request.data, context={"request": request, "lang": lang})
-        
+
         if serializer.is_valid():
             # Set the creator as the owner before saving
             # The academy_saved signal will automatically create ProfileAcademy with admin role
             academy = serializer.save(owner=request.user)
-            
+
             # Return the created academy with the standard serializer
             response_serializer = GetBigAcademySerializer(academy)
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
-        
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -436,7 +436,7 @@ class PublicCohortView(APIView):
             except ValueError:
                 raise ValidationException(
                     "Invalid syllabus_version format. Must be comma-separated integers.",
-                    slug="invalid-syllabus-version-format"
+                    slug="invalid-syllabus-version-format",
                 )
 
         plan = request.GET.get("plan", "")
@@ -743,9 +743,7 @@ class AcademyFeaturesView(APIView):
                 )
 
             cfg = academy.get_academy_features()
-            allowed_paths = (
-                (cfg.get("acl") or {}).get("editable_paths_by_role") or {}
-            ).get("country_manager") or []
+            allowed_paths = ((cfg.get("acl") or {}).get("editable_paths_by_role") or {}).get("country_manager") or []
 
             # Always forbid editing ACL itself for non-system admins
             for path in changed_paths:
@@ -1051,9 +1049,11 @@ class AcademyCohortUserView(APIView, GenerateLookupsMixin):
 
         # Handle direct cohort_user_id lookup
         if cohort_user_id is not None:
-            item = CohortUser.objects.filter(
-                id=cohort_user_id, cohort__academy__id=academy_id
-            ).select_related('cohort', 'user').first()
+            item = (
+                CohortUser.objects.filter(id=cohort_user_id, cohort__academy__id=academy_id)
+                .select_related("cohort", "user")
+                .first()
+            )
             if item is None:
                 raise ValidationException("Cohort user not found", 404)
 
@@ -1063,9 +1063,11 @@ class AcademyCohortUserView(APIView, GenerateLookupsMixin):
             return Response(serializer.data)
 
         if user_id is not None:
-            item = CohortUser.objects.filter(
-                cohort__academy__id=academy_id, user__id=user_id, cohort__id=cohort_id
-            ).select_related("cohort", "user", "source_macro_cohort").first()
+            item = (
+                CohortUser.objects.filter(cohort__academy__id=academy_id, user__id=user_id, cohort__id=cohort_id)
+                .select_related("cohort", "user", "source_macro_cohort")
+                .first()
+            )
             if item is None:
                 raise ValidationException("Cohort user not found", 404)
             tasks = request.GET.get("tasks", None)
@@ -1685,7 +1687,7 @@ class CohortMeView(APIView, GenerateLookupsMixin):
             # Default to academy's available_as_saas setting
             # If academy.available_as_saas=True, show only cohorts with available_as_saas=True
             # If academy.available_as_saas=False, show only cohorts with available_as_saas=False
-            items = items.filter(available_as_saas=F('academy__available_as_saas'))
+            items = items.filter(available_as_saas=F("academy__available_as_saas"))
 
         items = handler.queryset(items)
         serializer = GetCohortSerializer(items, many=True)
@@ -1752,9 +1754,7 @@ class AcademyCohortView(APIView, GenerateLookupsMixin):
         if specialty is not None:
             # Filter by specialty slug through syllabuses (ManyToMany)
             items = items.filter(
-                syllabus_version__syllabus__specialties_with_many_syllabus__slug__in=specialty.split(
-                    ","
-                )
+                syllabus_version__syllabus__specialties_with_many_syllabus__slug__in=specialty.split(",")
             )
 
         syllabus = request.GET.get("syllabus", None)
@@ -2222,7 +2222,9 @@ class SyllabusView(APIView):
         }
 
         if not syllabus:
-            raise ValidationException("Syllabus not found, maybe it exists in another academy?", code=404, slug="syllabus-not-found")
+            raise ValidationException(
+                "Syllabus not found, maybe it exists in another academy?", code=404, slug="syllabus-not-found"
+            )
 
         serializer = SyllabusSerializer(syllabus, data=data, many=False)
         if serializer.is_valid():
@@ -2277,7 +2279,9 @@ class SyllabusAssetView(APIView, HeaderLimitOffsetPagination):
         if asset_slug is None or asset_slug == "":
             raise ValidationException("Please specify the asset slug you want to search", slug="invalid-asset-slug")
 
-        findings = find_asset_on_json(asset_slug=asset_slug, asset_type=request.GET.get("asset_type", None), user=request.user)
+        findings = find_asset_on_json(
+            asset_slug=asset_slug, asset_type=request.GET.get("asset_type", None), user=request.user
+        )
 
         return Response(findings, status=status.HTTP_200_OK)
 
@@ -2344,7 +2348,10 @@ class SyllabusVersionView(APIView):
                 if requested_statuses_param is not None:
                     requested_statuses = set(s.strip().upper() for s in requested_statuses_param.split(","))
 
-                if syllabus_version.status in {"DEPRECATED", "DELETED"} and syllabus_version.status not in requested_statuses:
+                if (
+                    syllabus_version.status in {"DEPRECATED", "DELETED"}
+                    and syllabus_version.status not in requested_statuses
+                ):
                     raise ValidationException(
                         f'Syllabus version "{version}" not found', code=404, slug="syllabus-version-not-found"
                     )
@@ -2359,9 +2366,11 @@ class SyllabusVersionView(APIView):
 
             macro_cohort_slug = request.GET.get("macro-cohort")
             if macro_cohort_slug:
-                macro_cohort = Cohort.objects.filter(
-                    academy__id=academy_id, slug=macro_cohort_slug
-                ).select_related("syllabus_version").first()
+                macro_cohort = (
+                    Cohort.objects.filter(academy__id=academy_id, slug=macro_cohort_slug)
+                    .select_related("syllabus_version")
+                    .first()
+                )
 
                 if macro_cohort is None:
                     raise ValidationException(
@@ -2543,7 +2552,6 @@ class SyllabusVersionView(APIView):
 
         sv.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-
 
 
 class SyllabusVersionCSVView(APIView):
@@ -2734,9 +2742,7 @@ class SyllabusVersionForkView(APIView):
         lang = get_user_language(request)
 
         # Resolve original syllabus by id or slug
-        original_syllabus = (
-            Syllabus.objects.filter(Q(id=syllabus_id) | Q(slug=syllabus_id)).first()
-        )
+        original_syllabus = Syllabus.objects.filter(Q(id=syllabus_id) | Q(slug=syllabus_id)).first()
         if not original_syllabus:
             raise ValidationException(
                 translation(lang, en="Syllabus not found", es="Syllabus no encontrado", slug="syllabus-not-found"),
@@ -2745,11 +2751,7 @@ class SyllabusVersionForkView(APIView):
 
         # Resolve baseline original version from path
         if version == "latest":
-            original_version = (
-                SyllabusVersion.objects.filter(syllabus=original_syllabus)
-                .order_by("-version")
-                .first()
-            )
+            original_version = SyllabusVersion.objects.filter(syllabus=original_syllabus).order_by("-version").first()
         else:
             if not str(version).isnumeric():
                 raise ValidationException(
@@ -2784,7 +2786,8 @@ class SyllabusVersionForkView(APIView):
         flat_fields = {
             k: v
             for k, v in payload.items()
-            if k in {
+            if k
+            in {
                 "slug",
                 "title",
                 "name",
@@ -2838,21 +2841,26 @@ class SyllabusVersionForkView(APIView):
             )
 
         # Check if syllabus with this slug already exists for this academy
-        existing_syllabus = Syllabus.objects.filter(
-            slug=new_slug,
-            academy_owner=target_academy
-        ).first()
+        existing_syllabus = Syllabus.objects.filter(slug=new_slug, academy_owner=target_academy).first()
 
         if existing_syllabus:
             # Update the existing syllabus with new data
             existing_syllabus.name = new_title
-            existing_syllabus.main_technologies = syllabus_payload.get("main_technologies", existing_syllabus.main_technologies)
-            existing_syllabus.duration_in_hours = syllabus_payload.get("duration_in_hours", existing_syllabus.duration_in_hours)
-            existing_syllabus.duration_in_days = syllabus_payload.get("duration_in_days", existing_syllabus.duration_in_days)
+            existing_syllabus.main_technologies = syllabus_payload.get(
+                "main_technologies", existing_syllabus.main_technologies
+            )
+            existing_syllabus.duration_in_hours = syllabus_payload.get(
+                "duration_in_hours", existing_syllabus.duration_in_hours
+            )
+            existing_syllabus.duration_in_days = syllabus_payload.get(
+                "duration_in_days", existing_syllabus.duration_in_days
+            )
             existing_syllabus.week_hours = syllabus_payload.get("week_hours", existing_syllabus.week_hours)
             existing_syllabus.logo = syllabus_payload.get("logo", existing_syllabus.logo)
             existing_syllabus.private = syllabus_payload.get("private", existing_syllabus.private)
-            existing_syllabus.is_documentation = syllabus_payload.get("is_documentation", existing_syllabus.is_documentation)
+            existing_syllabus.is_documentation = syllabus_payload.get(
+                "is_documentation", existing_syllabus.is_documentation
+            )
             existing_syllabus.save()
             new_syllabus = existing_syllabus
         else:
@@ -2914,7 +2922,7 @@ class SyllabusVersionForkView(APIView):
         elif "days" in version_payload:
             # Merge days into the source json structure
             version_json = {**source_version.json, "days": version_payload["days"]}
-        
+
         new_version = SyllabusVersion(
             syllabus=new_syllabus,
             version=next_version_number,
@@ -3022,6 +3030,7 @@ class PublicCohortUserView(APIView, GenerateLookupsMixin):
         serializer = GetPublicCohortUserSerializer(items, many=True)
         return handler.response(serializer.data)
 
+
 class AcademyCohortHistoryView(APIView):
     """List all snippets, or create a new snippet."""
 
@@ -3100,8 +3109,10 @@ class AcademyCohortAttendanceReportView(APIView):
             )
 
         # Get all students in the cohort
-        students = CohortUser.objects.filter(cohort=item, role=STUDENT).select_related("user").order_by(
-            "user__first_name", "user__last_name"
+        students = (
+            CohortUser.objects.filter(cohort=item, role=STUDENT)
+            .select_related("user")
+            .order_by("user__first_name", "user__last_name")
         )
 
         if not students.exists():
@@ -3390,8 +3401,10 @@ class CohortJoinView(APIView):
 class UserMicroCohortsSyncView(APIView):
     """
     API endpoint for users to sync themselves to missing micro-cohorts.
-    This allows users who are in macro-cohorts to automatically join
-    their related micro-cohorts that they might be missing.
+
+    Also creates missing syllabus Tasks on each micro and restores DONE progress
+    (and LearnPack telemetry for exercises) from other cohorts when the same
+    asset slug is already completed.
     """
 
     permission_classes = [IsAuthenticated]
@@ -3399,7 +3412,7 @@ class UserMicroCohortsSyncView(APIView):
     def post(self, request, macro_cohort_slug):
         """
         Sync the authenticated user to all missing micro-cohorts
-        from a specific macro-cohort.
+        from a specific macro-cohort, then restore task progress when possible.
         """
         user = request.user
         lang = get_user_language(request)
@@ -3453,10 +3466,19 @@ class UserMicroCohortsSyncView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from breathecode.assignments.actions import restore_cohort_user_task_progress
+
         added_count = 0
         updated_count = 0
         already_existing_count = 0
         micro_cohorts_added = []
+        progress_restored = {
+            "tasks_created": 0,
+            "copied": 0,
+            "telemetry_done": 0,
+            "telemetry_linked": 0,
+            "unchanged": 0,
+        }
 
         for micro_cohort in micro_cohorts:
             micro_cohort_user = CohortUser.objects.filter(user=user, cohort=micro_cohort).first()
@@ -3487,27 +3509,35 @@ class UserMicroCohortsSyncView(APIView):
                     )
                 else:
                     already_existing_count += 1
+            else:
+                micro_cohort_user = CohortUser.objects.create(
+                    user=user,
+                    cohort=micro_cohort,
+                    role=user_macro_cohort.role,
+                    finantial_status=user_macro_cohort.finantial_status,
+                    educational_status=user_macro_cohort.educational_status,
+                    source_macro_cohort=macro_cohort,
+                )
+                added_count += 1
+                micro_cohorts_added.append(
+                    {
+                        "id": micro_cohort.id,
+                        "name": micro_cohort.name,
+                        "slug": micro_cohort.slug,
+                        "role": micro_cohort_user.role,
+                    }
+                )
+                logger.info(f"Added user {user.email} to micro-cohort {micro_cohort.name}")
 
-                continue
-
-            micro_cohort_user = CohortUser.objects.create(
-                user=user,
-                cohort=micro_cohort,
-                role=user_macro_cohort.role,
-                finantial_status=user_macro_cohort.finantial_status,
-                educational_status=user_macro_cohort.educational_status,
-                source_macro_cohort=macro_cohort,
+            # Create missing syllabus tasks and restore DONE progress / LearnPack telemetry
+            # only from cohorts related to this macro (not other programs).
+            heal = restore_cohort_user_task_progress(
+                micro_cohort_user,
+                create_missing_tasks=True,
+                macro_cohort=macro_cohort,
             )
-            added_count += 1
-            micro_cohorts_added.append(
-                {
-                    "id": micro_cohort.id,
-                    "name": micro_cohort.name,
-                    "slug": micro_cohort.slug,
-                    "role": micro_cohort_user.role,
-                }
-            )
-            logger.info(f"Added user {user.email} to micro-cohort {micro_cohort.name}")
+            for key, value in heal.items():
+                progress_restored[key] = progress_restored.get(key, 0) + value
 
         return Response(
             {
@@ -3532,6 +3562,7 @@ class UserMicroCohortsSyncView(APIView):
                 "updated_count": updated_count,
                 "already_existing_count": already_existing_count,
                 "micro_cohorts_added": micro_cohorts_added,
+                "progress_restored": progress_restored,
             },
             status=status.HTTP_200_OK,
         )
