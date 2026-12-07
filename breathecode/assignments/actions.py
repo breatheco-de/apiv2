@@ -146,27 +146,6 @@ def apply_existing_learnpack_telemetry(task: Task, *, persist: bool = True) -> T
     return task
 
 
-def macro_related_cohort_ids(macro_cohort, *, user=None) -> set[int]:
-    """Cohort ids allowed as progress sources for a macro curriculum.
-
-    Includes the macro itself, its current micro_cohorts, and (when ``user`` is set)
-    any cohort where that user still has a CohortUser with ``source_macro_cohort=macro``
-    so retired micros keep feeding restores after Lucía-style swaps.
-    """
-    if macro_cohort is None:
-        return set()
-
-    ids = {macro_cohort.id}
-    ids.update(macro_cohort.micro_cohorts.values_list("id", flat=True))
-    if user is not None:
-        ids.update(
-            CohortUser.objects.filter(user=user, source_macro_cohort_id=macro_cohort.id).values_list(
-                "cohort_id", flat=True
-            )
-        )
-    return ids
-
-
 def apply_existing_task_progress(
     task: Task,
     *,
@@ -179,28 +158,20 @@ def apply_existing_task_progress(
     Returns (task, action) where action is one of:
     - ``unchanged``
     - ``copied`` (status/fields copied from source cohort task)
-    - ``telemetry_done`` / ``telemetry_linked`` (EXERCISE path via LearnPack)
 
     Scope (first match wins):
     - ``from_cohort``: only that source cohort (management command)
-    - ``macro_cohort``: any cohort related to that macro for this user
-    - otherwise: no cross-cohort copy (LearnPack telemetry may still apply)
+    - ``macro_cohort``: cohorts where this user has ``source_macro_cohort=macro``
+    - otherwise: no cross-cohort copy
+
+    Does not mark DONE from LearnPack telemetry; use ``apply_existing_learnpack_telemetry``
+    or ``apply_learnpack_telemetry_to_cohort_tasks`` for that.
     """
     if task is None:
         return task, "unchanged"
 
     if task.task_status == Task.TaskStatus.DONE:
         return task, "unchanged"
-
-    telemetry_linked = False
-    if task.task_type == Task.TaskType.EXERCISE:
-        previous_status = task.task_status
-        previous_telemetry_id = task.telemetry_id
-        apply_existing_learnpack_telemetry(task, persist=persist)
-        if task.task_status != previous_status:
-            return task, "telemetry_done"
-        if task.telemetry_id != previous_telemetry_id:
-            telemetry_linked = True
 
     source = None
     if task.user_id and task.associated_slug:
@@ -213,17 +184,18 @@ def apply_existing_task_progress(
         if from_cohort is not None:
             qs = qs.filter(cohort=from_cohort)
         elif macro_cohort is not None:
-            qs = qs.filter(cohort_id__in=macro_related_cohort_ids(macro_cohort, user=task.user))
+            source_ids = CohortUser.objects.filter(
+                user=task.user,
+                source_macro_cohort_id=macro_cohort.id,
+            ).values_list("cohort_id", flat=True)
+            qs = qs.filter(cohort_id__in=source_ids)
             if task.cohort_id is not None:
                 qs = qs.exclude(cohort_id=task.cohort_id)
         else:
-            # Without an explicit scope, do not copy across arbitrary cohorts.
             qs = qs.none()
         source = qs.order_by("-updated_at").first()
 
     if source is None:
-        if telemetry_linked:
-            return task, "telemetry_linked"
         return task, "unchanged"
 
     task.task_status = source.task_status
@@ -246,35 +218,58 @@ def apply_existing_task_progress(
     return task, "copied"
 
 
+def source_macro_done_task_keys(user, macro_cohort, *, exclude_cohort_id=None) -> set[tuple[str, str]]:
+    """``(associated_slug, task_type)`` DONE on cohorts with ``source_macro_cohort=macro``."""
+    if user is None or macro_cohort is None:
+        return set()
+
+    source_ids = CohortUser.objects.filter(
+        user=user,
+        source_macro_cohort_id=macro_cohort.id,
+    ).values_list("cohort_id", flat=True)
+    qs = Task.objects.filter(
+        user=user,
+        cohort_id__in=source_ids,
+        task_status=Task.TaskStatus.DONE,
+    )
+    if exclude_cohort_id is not None:
+        qs = qs.exclude(cohort_id=exclude_cohort_id)
+    return set(qs.values_list("associated_slug", "task_type"))
+
+
 def restore_cohort_user_task_progress(
     cohort_user,
     *,
     create_missing_tasks: bool = True,
     macro_cohort=None,
 ) -> dict:
-    """Ensure syllabus tasks exist for a cohort user and restore DONE progress from the same macro.
+    """Create only syllabus tasks that already have DONE on a source_macro micro, then copy.
 
     Used by ``POST /v1/admissions/me/micro-cohorts/sync/{macro}`` after enrolling into micros.
-    Matching is by asset ``associated_slug`` + ``task_type`` (and LearnPack telemetry for exercises),
-    limited to cohorts related to ``macro_cohort`` (or ``cohort_user.source_macro_cohort``).
+    Sources are cohorts where the user has ``source_macro_cohort`` pointing at the macro
+    (not DONE on the macro itself, and not LearnPack telemetry). Untouched syllabus assets
+    are left for the normal task-open flow.
     """
     from breathecode.assignments.tasks import ensure_cohort_user_tasks
 
     stats = {
         "tasks_created": 0,
         "copied": 0,
-        "telemetry_done": 0,
-        "telemetry_linked": 0,
         "unchanged": 0,
     }
 
     if cohort_user is None:
         return stats
 
-    if create_missing_tasks:
-        stats["tasks_created"] = ensure_cohort_user_tasks(cohort_user)
-
     macro = macro_cohort or getattr(cohort_user, "source_macro_cohort", None)
+
+    if create_missing_tasks:
+        only_keys = source_macro_done_task_keys(
+            cohort_user.user,
+            macro,
+            exclude_cohort_id=cohort_user.cohort_id,
+        )
+        stats["tasks_created"] = ensure_cohort_user_tasks(cohort_user, only_keys=only_keys)
 
     pending = Task.objects.filter(
         user_id=cohort_user.user_id,
