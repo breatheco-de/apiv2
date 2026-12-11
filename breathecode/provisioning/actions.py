@@ -152,9 +152,8 @@ def plan_financing_has_service_consumable(plan_financing: PlanFinancing, service
     """
     Whether this financing has (or ever had) a consumable row for ``service``.
 
-    Historical evidence only (ignores ``valid_until`` / balance). Used so catalog
-    additions on a plan do not trigger notify/teardown for financings that never
-    received that service.
+    Historical evidence only (ignores ``valid_until`` / balance). Used at
+    power_off/teardown execute time; handlers already no-op without a live resource.
     """
     service_id = getattr(service, "id", None)
     if not plan_financing or not service_id:
@@ -163,6 +162,45 @@ def plan_financing_has_service_consumable(plan_financing: PlanFinancing, service
         plan_financing_id=plan_financing.id,
         service_item__service_id=service_id,
     ).exists()
+
+
+def plan_financing_has_service_consumable_and_resource(plan_financing: PlanFinancing, service) -> bool:
+    """
+    Whether this financing should schedule/notify about ``service``.
+
+    Requires a historical consumable on the PF, plus a live resource when that
+    matters for student-facing copy / whether to enqueue work:
+
+    - ``vps_server``: PENDING/PROVISIONING/ACTIVE ``ProvisioningVPS`` for this PF
+    - ``llm-budget``: PENDING/ACTIVE ``ProvisioningLLM`` for the user in this academy
+    """
+    if not plan_financing_has_service_consumable(plan_financing, service):
+        return False
+
+    slug = getattr(service, "slug", None) or ""
+    if slug == "vps_server":
+        return ProvisioningVPS.objects.filter(
+            consumed_consumable__plan_financing_id=plan_financing.id,
+            status__in=[
+                ProvisioningVPS.VPS_STATUS_PENDING,
+                ProvisioningVPS.VPS_STATUS_PROVISIONING,
+                ProvisioningVPS.VPS_STATUS_ACTIVE,
+            ],
+        ).exists()
+    if slug == "llm-budget":
+        academy_id = getattr(plan_financing, "academy_id", None)
+        user_id = getattr(plan_financing, "user_id", None)
+        if not academy_id or not user_id:
+            return False
+        return ProvisioningLLM.objects.filter(
+            user_id=user_id,
+            academy_id=academy_id,
+            status__in=[
+                ProvisioningLLM.STATUS_PENDING,
+                ProvisioningLLM.STATUS_ACTIVE,
+            ],
+        ).exists()
+    return True
 
 
 def filter_services_for_deprovision_email(plan_financing: PlanFinancing, services):

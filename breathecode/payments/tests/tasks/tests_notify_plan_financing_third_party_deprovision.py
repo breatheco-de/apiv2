@@ -14,6 +14,7 @@ from breathecode.payments.tasks import (
     notify_plan_financing_third_party_deprovision,
 )
 from breathecode.provisioning.actions import format_deprovision_service_labels
+from breathecode.provisioning.models import ProvisioningLLM, ProvisioningVPS
 
 
 def _attach_consumable(bc, model, *, service_item=None, plan_financing=None, valid_until=None, how_many=1):
@@ -29,6 +30,23 @@ def _attach_consumable(bc, model, *, service_item=None, plan_financing=None, val
     ).consumable
     Consumable.objects.filter(id=consumable.id).update(plan_financing_id=pf.id)
     return consumable
+
+
+def _attach_vps(model, consumable):
+    return ProvisioningVPS.objects.create(
+        user=model.user,
+        academy=model.academy,
+        consumed_consumable=consumable,
+        status=ProvisioningVPS.VPS_STATUS_ACTIVE,
+    )
+
+
+def _attach_llm(model):
+    return ProvisioningLLM.objects.create(
+        user=model.user,
+        academy=model.academy,
+        status=ProvisioningLLM.STATUS_ACTIVE,
+    )
 
 
 def test_format_deprovision_service_labels_one():
@@ -111,7 +129,7 @@ def test_notice_copy_spanish_uses_action_required_and_calendar_dates():
     assert "Tus créditos de IA dejarán de funcionar (LLM)." in message
 
 
-def _financing_with_vps(bc, *, status: str, plan_expires_at, with_consumable: bool = True):
+def _financing_with_vps(bc, *, status: str, plan_expires_at, with_consumable: bool = True, with_vps_machine: bool = True):
     model = bc.database.create(
         academy=1,
         user=1,
@@ -129,11 +147,15 @@ def _financing_with_vps(bc, *, status: str, plan_expires_at, with_consumable: bo
         plan_service_item=True,
     )
     if with_consumable:
-        _attach_consumable(bc, model, valid_until=plan_expires_at - timedelta(days=1))
+        consumable = _attach_consumable(bc, model, valid_until=plan_expires_at - timedelta(days=1))
+        if with_vps_machine:
+            _attach_vps(model, consumable)
     return model
 
 
-def _financing_with_llm(bc, *, status: str, plan_expires_at, with_consumable: bool = True):
+def _financing_with_llm(
+    bc, *, status: str, plan_expires_at, with_consumable: bool = True, with_llm_resource: bool = True
+):
     model = bc.database.create(
         academy=1,
         user=1,
@@ -152,6 +174,8 @@ def _financing_with_llm(bc, *, status: str, plan_expires_at, with_consumable: bo
     )
     if with_consumable:
         _attach_consumable(bc, model, valid_until=plan_expires_at - timedelta(days=1))
+        if with_llm_resource:
+            _attach_llm(model)
     return model
 
 
@@ -287,6 +311,38 @@ def test_skips_when_pf_never_had_consumable_for_service(mock_send, bc):
 
 
 @pytest.mark.django_db
+@patch("breathecode.payments.tasks.notify_actions.send_email_message")
+def test_skips_when_vps_consumable_but_no_machine(mock_send, bc):
+    model = _financing_with_vps(
+        bc,
+        status=PlanFinancing.Status.FULLY_PAID,
+        plan_expires_at=timezone.now() - timedelta(hours=1),
+        with_vps_machine=False,
+    )
+
+    with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
+        notify_plan_financing_third_party_deprovision(model.plan_financing.id)
+
+    mock_send.assert_not_called()
+
+
+@pytest.mark.django_db
+@patch("breathecode.payments.tasks.notify_actions.send_email_message")
+def test_skips_when_llm_consumable_but_no_provisioning_llm(mock_send, bc):
+    model = _financing_with_llm(
+        bc,
+        status=PlanFinancing.Status.FULLY_PAID,
+        plan_expires_at=timezone.now() - timedelta(hours=1),
+        with_llm_resource=False,
+    )
+
+    with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
+        notify_plan_financing_third_party_deprovision(model.plan_financing.id)
+
+    mock_send.assert_not_called()
+
+
+@pytest.mark.django_db
 @patch("breathecode.payments.tasks.get_user_settings", return_value=SimpleNamespace(lang="en"))
 @patch("breathecode.payments.tasks.notify_actions.send_email_message")
 def test_skips_llm_email_when_other_plan_still_has_entitlement(mock_send, _mock_settings, bc):
@@ -359,8 +415,12 @@ def test_email_mentions_vps_only_when_llm_still_covered_elsewhere(mock_send, _mo
     )
     vps_item = next(si for si in model.service_item if si.service.slug == "vps_server")
     llm_item = next(si for si in model.service_item if si.service.slug == "llm-budget")
-    _attach_consumable(bc, model, service_item=vps_item, valid_until=expired_at - timedelta(days=1))
+    vps_consumable = _attach_consumable(
+        bc, model, service_item=vps_item, valid_until=expired_at - timedelta(days=1)
+    )
+    _attach_vps(model, vps_consumable)
     _attach_consumable(bc, model, service_item=llm_item, valid_until=expired_at - timedelta(days=1))
+    _attach_llm(model)
 
     other = bc.database.create(
         academy=model.academy,

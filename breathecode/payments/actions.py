@@ -404,7 +404,7 @@ def schedule_plan_financing_third_party_deprovision(plan_financing: PlanFinancin
         get_power_off_grace_days,
         iter_plan_financing_services_with_deprovisioner,
         iter_plan_financing_services_with_power_off,
-        plan_financing_has_service_consumable,
+        plan_financing_has_service_consumable_and_resource,
     )
     from breathecode.provisioning.tasks import (
         deprovision_plan_financing_third_party,
@@ -421,7 +421,7 @@ def schedule_plan_financing_third_party_deprovision(plan_financing: PlanFinancin
     services = [
         service
         for service in iter_plan_financing_services_with_deprovisioner(plan_financing)
-        if plan_financing_has_service_consumable(plan_financing, service)
+        if plan_financing_has_service_consumable_and_resource(plan_financing, service)
     ]
     if not services:
         return

@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from breathecode.payments import actions
 from breathecode.payments.models import Consumable, PlanFinancing
+from breathecode.provisioning.models import ProvisioningLLM, ProvisioningVPS
 
 
 def _attach_consumable(bc, model, *, valid_until=None):
@@ -24,7 +25,32 @@ def _attach_consumable(bc, model, *, valid_until=None):
     return consumable
 
 
-def _financing(bc, *, status: str, with_vps: bool = False, plan_expires_at=None, with_consumable: bool = True):
+def _attach_vps(model, consumable):
+    return ProvisioningVPS.objects.create(
+        user=model.user,
+        academy=model.academy,
+        consumed_consumable=consumable,
+        status=ProvisioningVPS.VPS_STATUS_ACTIVE,
+    )
+
+
+def _attach_llm(model):
+    return ProvisioningLLM.objects.create(
+        user=model.user,
+        academy=model.academy,
+        status=ProvisioningLLM.STATUS_ACTIVE,
+    )
+
+
+def _financing(
+    bc,
+    *,
+    status: str,
+    with_vps: bool = False,
+    plan_expires_at=None,
+    with_consumable: bool = True,
+    with_vps_machine: bool = True,
+):
     kwargs = {
         "academy": 1,
         "user": 1,
@@ -44,7 +70,9 @@ def _financing(bc, *, status: str, with_vps: bool = False, plan_expires_at=None,
         kwargs["plan_service_item"] = True
     model = bc.database.create(**kwargs)
     if with_vps and with_consumable:
-        _attach_consumable(bc, model)
+        consumable = _attach_consumable(bc, model)
+        if with_vps_machine:
+            _attach_vps(model, consumable)
     return model
 
 
@@ -69,6 +97,22 @@ def test_skips_without_deprovisioner(_mock_get_deprovisioner, mock_schedule_task
 @patch("breathecode.payments.actions.schedule_task")
 def test_skips_when_catalog_has_service_but_pf_never_had_consumable(mock_schedule_task, bc):
     model = _financing(bc, status=PlanFinancing.Status.FULLY_PAID, with_vps=True, with_consumable=False)
+
+    with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
+        actions.schedule_plan_financing_third_party_deprovision(model.plan_financing)
+
+    mock_schedule_task.assert_not_called()
+
+
+@pytest.mark.django_db
+@patch("breathecode.payments.actions.schedule_task")
+def test_skips_when_vps_consumable_but_no_machine(mock_schedule_task, bc):
+    model = _financing(
+        bc,
+        status=PlanFinancing.Status.FULLY_PAID,
+        with_vps=True,
+        with_vps_machine=False,
+    )
 
     with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
         actions.schedule_plan_financing_third_party_deprovision(model.plan_financing)
@@ -232,6 +276,7 @@ def test_skips_power_off_when_plan_has_no_power_off_handler(mock_schedule_task, 
         plan_service_item=True,
     )
     _attach_consumable(bc, model)
+    _attach_llm(model)
 
     with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
         actions.schedule_plan_financing_third_party_deprovision(model.plan_financing)
@@ -268,6 +313,7 @@ def test_schedules_when_pf_has_consumable_for_catalog_service(mock_schedule_task
         plan_service_item=True,
     )
     _attach_consumable(bc, model)
+    _attach_llm(model)
 
     with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
         actions.schedule_plan_financing_third_party_deprovision(model.plan_financing)
@@ -275,3 +321,30 @@ def test_schedules_when_pf_has_consumable_for_catalog_service(mock_schedule_task
     scheduled = [c.args[0] for c in mock_schedule_task.call_args_list]
     assert notify_plan_financing_third_party_deprovision in scheduled
     assert deprovision_plan_financing_third_party in scheduled
+
+
+@pytest.mark.django_db
+@patch("breathecode.payments.actions.schedule_task")
+def test_skips_when_llm_consumable_but_no_provisioning_llm(mock_schedule_task, bc):
+    model = bc.database.create(
+        academy=1,
+        user=1,
+        plan={"is_renewable": False, "time_of_life": 12, "time_of_life_unit": "MONTH"},
+        plan_financing={
+            "status": PlanFinancing.Status.FULLY_PAID,
+            "plan_expires_at": timezone.now() + timedelta(days=30),
+            "valid_until": timezone.now() + timedelta(days=30),
+            "next_payment_at": timezone.now() + timedelta(days=30),
+            "how_many_installments": 1,
+            "installments_paid": 1,
+        },
+        service={"type": "VOID", "slug": "llm-budget", "consumer": "LLM_BUDGET"},
+        service_item={"how_many": 1},
+        plan_service_item=True,
+    )
+    _attach_consumable(bc, model)
+
+    with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
+        actions.schedule_plan_financing_third_party_deprovision(model.plan_financing)
+
+    mock_schedule_task.assert_not_called()
