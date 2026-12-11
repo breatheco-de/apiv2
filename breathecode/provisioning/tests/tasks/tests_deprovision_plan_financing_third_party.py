@@ -6,12 +6,26 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
-from breathecode.payments.models import PlanFinancing, PlanServiceItem, Service, ServiceItem
+from breathecode.payments.models import Consumable, PlanFinancing, PlanServiceItem, Service, ServiceItem
 from breathecode.provisioning.tasks import deprovision_plan_financing_third_party
 
 
-def _financing_with_vps(bc, *, status: str, plan_expires_at):
-    return bc.database.create(
+def _attach_consumable(bc, model, *, service_item=None, valid_until=None):
+    si = service_item or model.service_item
+    consumable = bc.database.create(
+        consumable={
+            "how_many": 1,
+            "user_id": model.user.id,
+            "service_item_id": si.id,
+            "valid_until": valid_until or (timezone.now() - timedelta(days=1)),
+        }
+    ).consumable
+    Consumable.objects.filter(id=consumable.id).update(plan_financing_id=model.plan_financing.id)
+    return consumable
+
+
+def _financing_with_vps(bc, *, status: str, plan_expires_at, with_consumable: bool = True):
+    model = bc.database.create(
         academy=1,
         user=1,
         plan={"is_renewable": False, "time_of_life": 12, "time_of_life_unit": "MONTH"},
@@ -27,6 +41,9 @@ def _financing_with_vps(bc, *, status: str, plan_expires_at):
         service_item={"how_many": 1},
         plan_service_item=True,
     )
+    if with_consumable:
+        _attach_consumable(bc, model, valid_until=plan_expires_at - timedelta(days=1))
+    return model
 
 
 def _attach_plan_service(plan, *, slug: str, consumer: str):
@@ -38,8 +55,12 @@ def _attach_plan_service(plan, *, slug: str, consumer: str):
 def _financing_with_third_party_services(bc, *, status: str, plan_expires_at):
     model = _financing_with_vps(bc, status=status, plan_expires_at=plan_expires_at)
     plan = model.plan_financing.plans.first()
-    _attach_plan_service(plan, slug="llm-budget", consumer=Service.Consumer.LLM_BUDGET)
-    _attach_plan_service(plan, slug="github-copilot", consumer=Service.Consumer.GITHUB_COPILOT)
+    llm_psi = _attach_plan_service(plan, slug="llm-budget", consumer=Service.Consumer.LLM_BUDGET)
+    copilot_psi = _attach_plan_service(plan, slug="github-copilot", consumer=Service.Consumer.GITHUB_COPILOT)
+    _attach_consumable(bc, model, service_item=llm_psi.service_item, valid_until=plan_expires_at - timedelta(days=1))
+    _attach_consumable(
+        bc, model, service_item=copilot_psi.service_item, valid_until=plan_expires_at - timedelta(days=1)
+    )
     return model
 
 
@@ -85,6 +106,22 @@ def test_skips_when_grace_window_is_still_open(mock_signal, bc):
     )
 
     deprovision_plan_financing_third_party(model.plan_financing.id)
+
+    mock_signal.send_robust.assert_not_called()
+
+
+@pytest.mark.django_db
+@patch("breathecode.provisioning.tasks.deprovision_service")
+def test_skips_catalog_service_without_consumable_on_pf(mock_signal, bc):
+    model = _financing_with_vps(
+        bc,
+        status=PlanFinancing.Status.FULLY_PAID,
+        plan_expires_at=timezone.now() - timedelta(days=30),
+        with_consumable=False,
+    )
+
+    with patch("breathecode.provisioning.actions.get_service_deprovisioner", return_value=lambda **kwargs: None):
+        deprovision_plan_financing_third_party(model.plan_financing.id)
 
     mock_signal.send_robust.assert_not_called()
 
