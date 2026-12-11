@@ -272,8 +272,16 @@ def sync_pending_tasks_to_history_log(task_id: int = None, cohort_user_id: int =
     )
 
 
-def ensure_cohort_user_tasks(cohort_user: CohortUser) -> int:
-    """Create missing syllabus Tasks for a CohortUser. Returns how many were created."""
+def ensure_cohort_user_tasks(
+    cohort_user: CohortUser,
+    *,
+    only_keys: set[tuple[str, str]] | None = None,
+) -> int:
+    """Create missing syllabus Tasks for a CohortUser. Returns how many were created.
+
+    If ``only_keys`` is set, only create assets whose ``(associated_slug, task_type)``
+    is in that set (used by restore to skip untouched syllabus rows).
+    """
     from breathecode.admissions.services.completion import get_effective_syllabus_json_for_cohort_user
 
     if cohort_user is None:
@@ -324,6 +332,10 @@ def ensure_cohort_user_tasks(cohort_user: CohortUser) -> int:
 
     created = 0
     for cohort_task in all_cohort_tasks:
+        key = (cohort_task["associated_slug"], cohort_task["task_type"])
+        if only_keys is not None and key not in only_keys:
+            continue
+
         user_task = Task.objects.filter(
             user=cohort_user.user,
             cohort=cohort,

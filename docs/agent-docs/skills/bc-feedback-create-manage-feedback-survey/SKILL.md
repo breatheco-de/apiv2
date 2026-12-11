@@ -73,6 +73,7 @@ flowchart LR
    - Manual campaign (configurations with `trigger_type: null`):
      - `POST /v1/feedback/academy/survey/study/{study_id}/send_emails`
      - Provide `user_ids`, `cohort_id`, or `cohort_ids`.
+     - When `cohort_id` or `cohort_ids` is sent, each created response stores that student's `cohort_id` in `trigger_context`, so `GET .../survey/response?cohort_id=` can find it.
      - Optionally set `callback` and `dry_run`.
    - Automatic campaign:
      - Keep study active and rely on matching trigger events (`course_completed`, `module_completed`, `syllabus_completed`, `learnpack_completed`).
@@ -300,11 +301,12 @@ Request:
 
 ```json
 {
-  "cohort_id": 345,
-  "callback": "https://app.example.com/after-survey",
+  "cohort_ids": [345],
   "dry_run": false
 }
 ```
+
+Each created response gets `trigger_context.cohort_id` set to the cohort that student was loaded from. `cohort_id` (a single integer) does the same. Recipients passed only in `user_ids` do not get a `cohort_id`.
 
 Response:
 

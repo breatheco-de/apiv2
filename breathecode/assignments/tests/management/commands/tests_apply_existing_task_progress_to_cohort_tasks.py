@@ -23,7 +23,7 @@ def _handle(**kwargs):
 
 
 @pytest.mark.django_db
-def test_command_copies_lesson_and_marks_exercise_from_telemetry(database):
+def test_command_copies_lesson_and_leaves_exercise_pending_without_done_source(database):
     model = _two_cohorts(database)
     Task.objects.create(
         user=model.user,
@@ -63,7 +63,7 @@ def test_command_copies_lesson_and_marks_exercise_from_telemetry(database):
     exercise = Task.objects.get(cohort=model.cohort[1], associated_slug="speaking-with-ai")
     assert lesson.task_status == "DONE"
     assert lesson.revision_status == "APPROVED"
-    assert exercise.task_status == "DONE"
+    assert exercise.task_status == "PENDING"
 
 
 @pytest.mark.django_db
@@ -242,3 +242,76 @@ def test_command_macro_single_micro_target(database):
 
     assert Task.objects.get(cohort=new_micro, associated_slug="shared-project").task_status == "DONE"
     assert Task.objects.get(cohort=other_micro, associated_slug="shared-project").task_status == "PENDING"
+
+
+@pytest.mark.django_db
+def test_command_creates_only_source_macro_progressed_tasks_then_heals(database, capsys):
+    """Create only assets with DONE on source_macro micros; skip untouched syllabus rows."""
+    model = database.create(
+        country=1,
+        city=1,
+        academy=1,
+        user=1,
+        syllabus=[{"slug": "old-course"}, {"slug": "new-course"}, {"slug": "macro-course"}],
+        syllabus_version=[
+            {
+                "version": 1,
+                "json": {
+                    "days": [
+                        {
+                            "lessons": [],
+                            "quizzes": [],
+                            "replits": [],
+                            "assignments": [{"slug": "shared-project", "title": "Shared"}],
+                        }
+                    ]
+                },
+            },
+            {
+                "version": 1,
+                "json": {
+                    "days": [
+                        {
+                            "lessons": [{"slug": "brand-new-lesson", "title": "New"}],
+                            "quizzes": [],
+                            "replits": [],
+                            "assignments": [{"slug": "shared-project", "title": "Shared"}],
+                        }
+                    ]
+                },
+            },
+            {"version": 1, "json": {"days": []}},
+        ],
+        cohort=[
+            {"slug": "old-micro", "syllabus_version": 1},
+            {"slug": "new-micro", "syllabus_version": 2},
+            {"slug": "macro", "syllabus_version": 3},
+        ],
+    )
+    old_micro, new_micro, macro = model.cohort
+    macro.micro_cohorts.set([new_micro])
+
+    # Enroll target before macro so empty macro days do not wipe syllabus assets.
+    _enroll(model.user, new_micro)
+    _enroll(model.user, old_micro, source_macro=macro)
+    _enroll(model.user, macro)
+
+    Task.objects.create(
+        user=model.user,
+        cohort=old_micro,
+        associated_slug="shared-project",
+        title="Shared",
+        task_type="PROJECT",
+        task_status="DONE",
+        revision_status="APPROVED",
+    )
+    assert Task.objects.filter(user=model.user, cohort=new_micro).count() == 0
+
+    _handle(cohort=new_micro.slug, macro=macro.slug, apply=True)
+
+    captured = capsys.readouterr()
+    assert "tasks_created=1" in captured.out
+    project = Task.objects.get(user=model.user, cohort=new_micro, associated_slug="shared-project")
+    assert project.task_status == "DONE"
+    assert project.revision_status == "APPROVED"
+    assert not Task.objects.filter(user=model.user, cohort=new_micro, associated_slug="brand-new-lesson").exists()
