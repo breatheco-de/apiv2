@@ -1211,7 +1211,7 @@ def notify_plan_financing_third_party_deprovision(plan_financing_id: int, **_: A
         filter_services_for_deprovision_email,
         iter_plan_financing_services_with_deprovisioner,
         iter_plan_financing_services_with_power_off,
-        plan_financing_has_service_consumable,
+        plan_financing_has_service_consumable_and_resource,
     )
 
     plan_financing = PlanFinancing.objects.filter(id=plan_financing_id).first()
@@ -1245,7 +1245,7 @@ def notify_plan_financing_third_party_deprovision(plan_financing_id: int, **_: A
     services = [
         service
         for service in iter_plan_financing_services_with_deprovisioner(plan_financing)
-        if plan_financing_has_service_consumable(plan_financing, service)
+        if plan_financing_has_service_consumable_and_resource(plan_financing, service)
     ]
     services = filter_services_for_deprovision_email(plan_financing, services)
     if not services:
