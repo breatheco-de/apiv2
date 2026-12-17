@@ -10,7 +10,10 @@ from breathecode.payments.models import AcademyPaymentSettings
 class Command(BaseCommand):
     help = (
         "Generate daily ActiveUsersBill snapshots for academies with "
-        "internal_billing.active_users_billing.enabled. Schedules one Celery task per academy."
+        "internal_billing.active_users_billing.enabled. Schedules one Celery task per academy. "
+        "Idempotent: if a bill already exists for (academy, date), it is left unchanged. "
+        "To regenerate after logic changes, delete that ActiveUsersBill row first, then re-run "
+        "with --sync --date=YYYY-MM-DD --academy=ID."
     )
 
     def add_arguments(self, parser):
@@ -56,9 +59,7 @@ class Command(BaseCommand):
                 continue
             if config.get("price_per_user") is None:
                 self.stdout.write(
-                    self.style.WARNING(
-                        f"Skipping academy {settings.academy_id}: enabled but price_per_user missing"
-                    )
+                    self.style.WARNING(f"Skipping academy {settings.academy_id}: enabled but price_per_user missing")
                 )
                 skipped += 1
                 continue
@@ -70,7 +71,5 @@ class Command(BaseCommand):
             scheduled += 1
 
         self.stdout.write(
-            self.style.SUCCESS(
-                f"Active users bills: scheduled/ran={scheduled}, skipped={skipped}, date={billing_date}"
-            )
+            self.style.SUCCESS(f"Active users bills: scheduled/ran={scheduled}, skipped={skipped}, date={billing_date}")
         )
