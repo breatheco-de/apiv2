@@ -90,6 +90,7 @@ def default_academy_features():
         "navigation": {
             "custom_links": [],  # Additional links added to academy navbar (follow frontend structure)
             "show_marketing_navigation": False,  # Show marketing navigation (url to 4geeks programs) - Only for white label academies
+            "show_dynamic_courses": False,  # Show single-column dynamic courses Learn menu for white label academies
         },
     }
 
