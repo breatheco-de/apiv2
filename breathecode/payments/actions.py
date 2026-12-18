@@ -8490,6 +8490,65 @@ def _cohort_slug_excluded(slug: str, patterns: list[str]) -> bool:
     return False
 
 
+def _macro_micro_links_among(cohort_ids: set[int]) -> dict[int, set[int]]:
+    """
+    Return macro_id -> set of micro_ids for pairs where both ids are in cohort_ids.
+    Uses Cohort.micro_cohorts M2M (from_cohort=macro, to_cohort=micro).
+    """
+    if not cohort_ids:
+        return {}
+    through = Cohort.micro_cohorts.through
+    links: dict[int, set[int]] = {}
+    for from_id, to_id in through.objects.filter(
+        from_cohort_id__in=cohort_ids,
+        to_cohort_id__in=cohort_ids,
+    ).values_list("from_cohort_id", "to_cohort_id"):
+        links.setdefault(from_id, set()).add(to_id)
+    return links
+
+
+def _pick_attribution_cohort(
+    enrollments: list[CohortUser],
+    m2m_macro_to_micros: dict[int, set[int]],
+) -> Cohort:
+    """
+    Choose which billable cohort to attribute a user to for ActiveUsersBill items.
+
+    Preference: if any billable enrollment is a macro linked to another billable
+    micro for the same user (via micro_cohorts M2M or CohortUser.source_macro_cohort),
+    attribute to that macro. Tie-break among preferred macros / fallback: lowest cohort id.
+    Non-billable macros (e.g. LATE) are never candidates — they are filtered out before this.
+    """
+    by_cohort_id = {cu.cohort_id: cu.cohort for cu in enrollments}
+    billable_ids = set(by_cohort_id)
+
+    preferred_macro_ids: set[int] = set()
+    for macro_id, micros in m2m_macro_to_micros.items():
+        if macro_id in billable_ids and (micros & billable_ids):
+            preferred_macro_ids.add(macro_id)
+
+    for cu in enrollments:
+        src = cu.source_macro_cohort_id
+        if not src or src not in billable_ids or src == cu.cohort_id:
+            continue
+        # Ignore inverted source_macro (e.g. mixer noise on the macro enrollment).
+        if src in (m2m_macro_to_micros.get(cu.cohort_id) or set()):
+            continue
+        preferred_macro_ids.add(src)
+
+    # Drop ids that are micros of another preferred macro.
+    micros_of_preferred: set[int] = set()
+    for macro_id in preferred_macro_ids:
+        micros_of_preferred |= m2m_macro_to_micros.get(macro_id) or set()
+    preferred_macro_ids -= micros_of_preferred
+
+    if preferred_macro_ids:
+        chosen_id = min(preferred_macro_ids)
+    else:
+        chosen_id = min(billable_ids)
+    return by_cohort_id[chosen_id]
+
+
 def generate_active_users_bill(
     academy: Academy,
     billing_date=None,
@@ -8498,6 +8557,9 @@ def generate_active_users_bill(
     """
     Create (or return existing) daily ActiveUsersBill for academy on billing_date.
     Idempotent on (academy, billing_date).
+
+    Each billable student is counted once. Cohort line attribution prefers a billable
+    macro when the student is also billable on a related micro; otherwise lowest cohort id.
     """
     if billing_date is None:
         billing_date = timezone.now().date()
@@ -8553,13 +8615,10 @@ def generate_active_users_bill(
 
     excluded_cohort_slugs: list[str] = []
     seen_excluded: set[int] = set()
-    billed_users: set[int] = set()
     skipped_no_student_profile = 0
     skipped_non_student_role = 0
-    duplicate_samples: list[str] = []
-    duplicate_user_count = 0
-    # cohort_id -> {user_ids, notes_parts, cohort}
-    by_cohort: dict[int, dict] = {}
+    # user_id -> list of billable CohortUser rows
+    billable_by_user: dict[int, list[CohortUser]] = {}
 
     for cu in cohort_users:
         cohort = cu.cohort
@@ -8578,29 +8637,48 @@ def generate_active_users_bill(
             skipped_no_student_profile += 1
             continue
 
-        if user_id in billed_users:
+        billable_by_user.setdefault(user_id, []).append(cu)
+
+    all_billable_cohort_ids = {cu.cohort_id for cus in billable_by_user.values() for cu in cus}
+    m2m_macro_to_micros = _macro_micro_links_among(all_billable_cohort_ids)
+
+    billed_users: set[int] = set()
+    duplicate_samples: list[str] = []
+    duplicate_user_count = 0
+    # cohort_id -> {user_ids, dup_count, cohort}
+    by_cohort: dict[int, dict] = {}
+
+    for user_id, enrollments in billable_by_user.items():
+        # Deduplicate same cohort_id if multiple rows somehow exist
+        seen_cohort: set[int] = set()
+        unique_enrollments: list[CohortUser] = []
+        for cu in enrollments:
+            if cu.cohort_id in seen_cohort:
+                continue
+            seen_cohort.add(cu.cohort_id)
+            unique_enrollments.append(cu)
+
+        chosen = _pick_attribution_cohort(unique_enrollments, m2m_macro_to_micros)
+        billed_users.add(user_id)
+        if chosen.id not in by_cohort:
+            by_cohort[chosen.id] = {"cohort": chosen, "user_ids": [], "dup_count": 0}
+        by_cohort[chosen.id]["user_ids"].append(user_id)
+
+        for cu in unique_enrollments:
+            if cu.cohort_id == chosen.id:
+                continue
             duplicate_user_count += 1
             if len(duplicate_samples) < 10:
-                email = getattr(user, "email", None) or str(user_id)
-                first_cohort = next(
-                    (data["cohort"].slug for data in by_cohort.values() if user_id in data["user_ids"]),
-                    "unknown",
-                )
-                duplicate_samples.append(f"{email} (already on {first_cohort})")
-            if cohort.id in by_cohort:
-                by_cohort[cohort.id]["dup_count"] += 1
+                email = getattr(cu.user, "email", None) or str(user_id)
+                duplicate_samples.append(f"{email} (already on {chosen.slug})")
+            if cu.cohort_id in by_cohort:
+                by_cohort[cu.cohort_id]["dup_count"] += 1
             else:
-                by_cohort[cohort.id] = {
-                    "cohort": cohort,
+                by_cohort[cu.cohort_id] = {
+                    "cohort": cu.cohort,
                     "user_ids": [],
                     "dup_count": 1,
                 }
-            continue
-
-        billed_users.add(user_id)
-        if cohort.id not in by_cohort:
-            by_cohort[cohort.id] = {"cohort": cohort, "user_ids": [], "dup_count": 0}
-        by_cohort[cohort.id]["user_ids"].append(user_id)
 
     # Drop cohorts that only had duplicates (no attributed users) from items — still note them on bill
     note_parts: list[str] = []
@@ -8641,7 +8719,7 @@ def generate_active_users_bill(
         )
 
         items = []
-        for cohort_id, data in sorted(by_cohort.items(), key=lambda x: x[0]):
+        for _, data in sorted(by_cohort.items(), key=lambda x: x[0]):
             user_ids = data["user_ids"]
             if not user_ids:
                 continue
