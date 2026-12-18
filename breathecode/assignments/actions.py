@@ -375,9 +375,6 @@ def validate_task_for_notifications(task: Task) -> bool:
 
 def calculate_telemetry_indicator(telemetry, asset_tasks=None):
     asset = Asset.objects.filter(slug=telemetry.asset_slug).first()
-    if not asset or not asset.graded:
-        print(f"Asset {telemetry.asset_slug} is not gradable, skipping telemetry processing")
-        return
 
     indicators = [EngagementIndicator(), FrustrationIndicator()]
     if telemetry.telemetry:
@@ -390,6 +387,12 @@ def calculate_telemetry_indicator(telemetry, asset_tasks=None):
         telemetry.total_time = timedelta(seconds=scores["global"]["metrics"]["total_time_on_platform"])
         telemetry.completion_rate = scores["global"]["metrics"]["completion_rate"]
         telemetry.save()
+
+        # graded only decides whether LearnPack completion may rewrite the task.
+        # Projects and other ungraded assets still get the scores stored above.
+        if not asset or not asset.graded:
+            print(f"Asset {telemetry.asset_slug} is not gradable, skipping task updates")
+            return
 
         if asset_tasks is None:
             asset_tasks = Task.objects.filter(associated_slug=telemetry.asset_slug, user=telemetry.user)
