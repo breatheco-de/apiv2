@@ -1,0 +1,5237 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://breathecode.herokuapp.com/APIv2_ENGINEERING/">
+      
+      
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.6.12">
+    
+    
+      
+        <title>BreatheCode API v2 Engineering Architecture - 4geeks</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.2afb09e1.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.06af60db.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+      <link rel="stylesheet" href="../css/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#breathecode-api-v2-engineering-architecture" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="4geeks" class="md-header__button md-logo" aria-label="4geeks" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            4geeks
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              BreatheCode API v2 Engineering Architecture
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 2.38 1.19 4.47 3 5.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26c1.81-1.27 3-3.36 3-5.74a7 7 0 0 0-7-7M9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7M9 21v-1h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1m3-17a5 5 0 0 0-5 5c0 2.05 1.23 3.81 3 4.58V16h4v-2.42c1.77-.77 3-2.53 3-4.58a5 5 0 0 0-5-5"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/breatheco-de/apiv2" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    breatheco-de/apiv2
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="4geeks" class="md-nav__button md-logo" aria-label="4geeks" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    4geeks
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/breatheco-de/apiv2" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.7.2 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2024 Fonticons, Inc.--><path d="M439.55 236.05 244 40.45a28.87 28.87 0 0 0-40.81 0l-40.66 40.63 51.52 51.52c27.06-9.14 52.68 16.77 43.39 43.68l49.66 49.66c34.23-11.8 61.18 31 35.47 56.69-26.49 26.49-70.21-2.87-56-37.34L240.22 199v121.85c25.3 12.54 22.26 41.85 9.08 55a34.34 34.34 0 0 1-48.55 0c-17.57-17.6-11.07-46.91 11.25-56v-123c-20.8-8.51-24.6-30.74-18.64-45L142.57 101 8.45 235.14a28.86 28.86 0 0 0 0 40.81l195.61 195.6a28.86 28.86 0 0 0 40.8 0l194.69-194.69a28.86 28.86 0 0 0 0-40.81"/></svg>
+  </div>
+  <div class="md-source__repository">
+    breatheco-de/apiv2
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Welcome
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../4geeks-libraries/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    4Geeks libraries
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ENGINEERING.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    None
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Getting started
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            Getting started
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_1" id="__nav_4_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Set up
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_1">
+            <span class="md-nav__icon md-icon"></span>
+            Set up
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_1_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_1_1" id="__nav_4_1_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Works locally
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_1_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_1_1">
+            <span class="md-nav__icon md-icon"></span>
+            Works locally
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-locally/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-locally/devcontainer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Devcontainer
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-locally/on-host-os/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Works on host Operative System
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_1_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_1_2" id="__nav_4_1_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Works on the cloud
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_4_1_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4_1_2">
+            <span class="md-nav__icon md-icon"></span>
+            Works on the cloud
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-on-the-cloud/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-on-the-cloud/gitpod/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Works on Gitpod
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/setup/works-on-the-cloud/codespaces/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Works on Codespaces
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/available-commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Available Commands
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Essential
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            Essential
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_1" id="__nav_5_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Django
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_1">
+            <span class="md-nav__icon md-icon"></span>
+            Django
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/urls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    URLs
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/views/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Views
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Models
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/admin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Admin
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/commands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Django commands
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/signals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Signals and receivers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django/templates/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Templates
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_2" id="__nav_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Django Rest Framework
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            Django Rest Framework
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django-rest-framework/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django-rest-framework/views/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Views
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django-rest-framework/serializers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Serializers
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/django-rest-framework/validators/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Validators
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/serpy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Serpy
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_4" id="__nav_5_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Celery
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_4">
+            <span class="md-nav__icon md-icon"></span>
+            Celery
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/celery/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/celery/tasks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Tasks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/celery/calling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Calling
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_5" id="__nav_5_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    4geeks
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_5_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5">
+            <span class="md-nav__icon md-icon"></span>
+            4geeks
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/4geeks/actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Actions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_5_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_5_2" id="__nav_5_5_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Services
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_5_5_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5_2">
+            <span class="md-nav__icon md-icon"></span>
+            Services
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/4geeks/services/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5_5_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_5_5_2_2" id="__nav_5_5_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    First-party
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="4" aria-labelledby="__nav_5_5_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5_5_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            First-party
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/4geeks/services/first-party/using-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Using services
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/4geeks/services/first-party/writing-services/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Writing services
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../essential/4geeks/services/first-party/token/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Token
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Advanced
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            Advanced
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/supervisor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Supervisor
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_2" id="__nav_6_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Celery
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6_2">
+            <span class="md-nav__icon md-icon"></span>
+            Celery
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/celery/application/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Application
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/celery/canvas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Canvas
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/celery/periodic-tasks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Periodic tasks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/celery/routing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Routing
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../advanced/celery/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Settings
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Program Manager
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            Program Manager
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../program-manager/blocking-users/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Blocking Users
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Payments
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            Payments
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Payments Module
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_8_2" id="__nav_8_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Subscription Seats
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_2">
+            <span class="md-nav__icon md-icon"></span>
+            Subscription Seats
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payments/subscription-seats-guide/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Subscription Seats - Quick Start Guide
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payments/subscription-seats-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    API Documentation &amp; Postman Collection
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_8_3" id="__nav_8_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Auto-Recharge
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_8_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8_3">
+            <span class="md-nav__icon md-icon"></span>
+            Auto-Recharge
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payments/auto-recharge/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Auto-Recharge System
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../payments/auto-recharge-architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Auto-Recharge Architecture
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9" >
+        
+          
+          <label class="md-nav__link" for="__nav_9" id="__nav_9_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Testing
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9">
+            <span class="md-nav__icon md-icon"></span>
+            Testing
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/running-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Running tests
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/parametrize/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Multiple parameters
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_9_3" id="__nav_9_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Mixins
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_3">
+            <span class="md-nav__icon md-icon"></span>
+            Mixins
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-fake/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.fake
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-request/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.request
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-database/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.database
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-datetime/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.datetime
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.format
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.check
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.cache
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mixins/bc-random/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    bc.random
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_9_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_9_4" id="__nav_9_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Mocks
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_9_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_9_4">
+            <span class="md-nav__icon md-icon"></span>
+            Mocks
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mocks/using-mocks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Using mocks
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/mocks/mock-requests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Mock requests
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_10" >
+        
+          
+          <label class="md-nav__link" for="__nav_10" id="__nav_10_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Troubleshooting
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_10_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_10">
+            <span class="md-nav__icon md-icon"></span>
+            Troubleshooting
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/check_task_status/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Task Status Diagnostic Tool
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_11" >
+        
+          
+          <label class="md-nav__link" for="__nav_11" id="__nav_11_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Workflows
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_11_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_11">
+            <span class="md-nav__icon md-icon"></span>
+            Workflows
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workflows/file-uploading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    File uploading
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12" >
+        
+          
+          <label class="md-nav__link" for="__nav_12" id="__nav_12_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Infrastructure
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_12_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12">
+            <span class="md-nav__icon md-icon"></span>
+            Infrastructure
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ENGINEERING.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    None
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/journal/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Journal
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/web/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Web
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/infra-env/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Environment variables
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_12_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_12_5" id="__nav_12_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Studies
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_12_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_12_5">
+            <span class="md-nav__icon md-icon"></span>
+            Studies
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/studies/http-clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Better HTTP client
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/studies/django-workers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Better Django worker
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13" >
+        
+          
+          <label class="md-nav__link" for="__nav_13" id="__nav_13_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Not placed yet
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_13_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13">
+            <span class="md-nav__icon md-icon"></span>
+            Not placed yet
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../infrastructure/environment-variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Environment variables
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Fixtures
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_3" id="__nav_13_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Deployments
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_13_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_3">
+            <span class="md-nav__icon md-icon"></span>
+            Deployments
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/environment-variables/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Environment variables
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/configuring-the-github-secrets/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Configuring the Github secrets
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_4" id="__nav_13_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Apps
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_13_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_4">
+            <span class="md-nav__icon md-icon"></span>
+            Apps
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_4_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_4_1" id="__nav_13_4_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Monitoring
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_13_4_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_4_1">
+            <span class="md-nav__icon md-icon"></span>
+            Monitoring
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apps/monitoring/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Intro to monitoring
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apps/monitoring/scripts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Monitoring Scripts
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apps/activities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Activities
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../apps/admissions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    4Geeks.Admissions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_5" id="__nav_13_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Security
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_13_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_5">
+            <span class="md-nav__icon md-icon"></span>
+            Security
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/introduction/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Introduction
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/authentication-class/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Authentication classes
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/capabilities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Capabilities
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../security/schema-link/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Schema link
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_6" id="__nav_13_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Services
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_13_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_6">
+            <span class="md-nav__icon md-icon"></span>
+            Services
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_6_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_6_1" id="__nav_13_6_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Google Cloud
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_13_6_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_6_1">
+            <span class="md-nav__icon md-icon"></span>
+            Google Cloud
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../services/google_cloud/google-cloud-functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Google Cloud Functions
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../services/google_cloud/storage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Storage
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_6_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_6_2" id="__nav_13_6_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Slack
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_13_6_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_6_2">
+            <span class="md-nav__icon md-icon"></span>
+            Slack
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../services/slack%20integration/icons/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Icons
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_13_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_13_7" id="__nav_13_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    Signals
+    
+  </span>
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_13_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_13_7">
+            <span class="md-nav__icon md-icon"></span>
+            Signals
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../signals/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    Quickstart
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#system-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      System overview
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-runtime-topology-async-migration-empirical-benchmarks" class="md-nav__link">
+    <span class="md-ellipsis">
+      1. Runtime topology, async migration &amp; empirical benchmarks
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Runtime topology, async migration &amp; empirical benchmarks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-references" class="md-nav__link">
+    <span class="md-ellipsis">
+      Code references
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-redis-architecture-distributed-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      2. Redis architecture &amp; distributed coordination
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. Redis architecture &amp; distributed coordination">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-references_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      Code references
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-cache-management-serialization-query-optimization" class="md-nav__link">
+    <span class="md-ellipsis">
+      3. Cache management, serialization &amp; query optimization
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Cache management, serialization &amp; query optimization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-signals-event-driven-cross-app-architecture" class="md-nav__link">
+    <span class="md-ellipsis">
+      4. Signals &amp; event-driven cross-app architecture
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Signals &amp; event-driven cross-app architecture">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-references_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      Code references
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-bigquery-sharded-high-throughput-telemetry" class="md-nav__link">
+    <span class="md-ellipsis">
+      5. BigQuery &amp; sharded high-throughput telemetry
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. BigQuery &amp; sharded high-throughput telemetry">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-multi-academy-reporting-batch-orchestration" class="md-nav__link">
+    <span class="md-ellipsis">
+      6. Multi-academy reporting &amp; batch orchestration
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Multi-academy reporting &amp; batch orchestration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#code-references_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      Code references
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-real-time-dual-transport-soketi-rest-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      7. Real-time dual transport, Soketi &amp; REST Hooks
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. Real-time dual transport, Soketi &amp; REST Hooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#7a-channels-vs-soketi" class="md-nav__link">
+    <span class="md-ellipsis">
+      7a. Channels vs Soketi
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problem_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7b-rest-hooks-n8n-zapier-make" class="md-nav__link">
+    <span class="md-ellipsis">
+      7b. REST Hooks → n8n / Zapier / Make
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problem_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7c-http-streaming-chunked-uploads" class="md-nav__link">
+    <span class="md-ellipsis">
+      7c. HTTP streaming &amp; chunked uploads
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-graphql-query-optimization" class="md-nav__link">
+    <span class="md-ellipsis">
+      8. GraphQL query optimization
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="8. GraphQL query optimization">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-native-platform-integrations" class="md-nav__link">
+    <span class="md-ellipsis">
+      9. Native platform integrations
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="9. Native platform integrations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-conference-call-generation" class="md-nav__link">
+    <span class="md-ellipsis">
+      10. Conference call generation
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="10. Conference call generation">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-calendar-synchronizations" class="md-nav__link">
+    <span class="md-ellipsis">
+      11. Calendar synchronizations
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="11. Calendar synchronizations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-supervisors-task-logs-self-healing-ops" class="md-nav__link">
+    <span class="md-ellipsis">
+      12. Supervisors, task logs &amp; self-healing ops
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="12. Supervisors, task logs &amp; self-healing ops">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#13-multi-platform-observability-stack" class="md-nav__link">
+    <span class="md-ellipsis">
+      13. Multi-platform observability stack
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="13. Multi-platform observability stack">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#14-localhost-stress-tests-slow-query-detection" class="md-nav__link">
+    <span class="md-ellipsis">
+      14. Localhost stress tests &amp; slow-query detection
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="14. Localhost stress tests &amp; slow-query detection">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#15-continuous-integration-seeders-mocks-parallel-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      15. Continuous integration, seeders, mocks &amp; parallel testing
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="15. Continuous integration, seeders, mocks &amp; parallel testing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#problem_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Design">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ci-pipeline" class="md-nav__link">
+    <span class="md-ellipsis">
+      CI pipeline
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#parallel-testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      Parallel testing
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#seeders-dev-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      Seeders (dev ≠ test)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#mocks" class="md-nav__link">
+    <span class="md-ellipsis">
+      Mocks
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#16-rate-limiting-redis-locks-leases-multi-token-security" class="md-nav__link">
+    <span class="md-ellipsis">
+      16. Rate limiting, Redis locks / leases &amp; multi-token security
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="16. Rate limiting, Redis locks / leases &amp; multi-token security">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#16a-fixed-window-rate-limiting" class="md-nav__link">
+    <span class="md-ellipsis">
+      16a. Fixed-window rate limiting
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problem_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#16b-redis-locks-dyno-slots-consumption-leases-traffic-light" class="md-nav__link">
+    <span class="md-ellipsis">
+      16b. Redis locks, dyno slots &amp; consumption leases (“traffic light”)
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problem_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#16c-typed-tokens-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      16c. Typed tokens &amp; authentication
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#problem_18" class="md-nav__link">
+    <span class="md-ellipsis">
+      Problem
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#design_18" class="md-nav__link">
+    <span class="md-ellipsis">
+      Design
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#16d-authorization-multi-tenant-scopes" class="md-nav__link">
+    <span class="md-ellipsis">
+      16d. Authorization &amp; multi-tenant scopes
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#16e-webhook-verification-redirects-pii" class="md-nav__link">
+    <span class="md-ellipsis">
+      16e. Webhook verification, redirects &amp; PII
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trade-offs_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      Trade-offs
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#libraries-extracted-from-this-platform" class="md-nav__link">
+    <span class="md-ellipsis">
+      Libraries extracted from this platform
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="breathecode-api-v2-engineering-architecture">BreatheCode API v2 Engineering Architecture</h1>
+<p>Technical reference for the major engineering challenges solved across the multi-app platform. Each section follows <strong>Problem → Design → Trade-offs → Code references</strong>. How-to runbooks live elsewhere; this document explains <em>why</em> the architecture looks the way it does.</p>
+<p>Related docs: <a href="../infrastructure/studies/django-workers/">Infrastructure studies</a>, <a href="../workers/">Workers</a>, <a href="../advanced/supervisor/">Supervisors</a>, <a href="../agent-docs/HOOKS_MANAGEMENT/">Hooks</a>, <a href="../security/introduction/">Security</a>, <a href="../testing/running-tests/">Testing</a>, <a href="../apps/monitoring/introduction/">Monitoring</a>.</p>
+<h2 id="system-overview">System overview</h2>
+<pre class="mermaid"><code>flowchart LR
+    Client[Client Apps] --&gt;|"HTTP/ASGI"| Uvicorn["Gunicorn + UvicornWorker"]
+    Client --&gt;|"WebSocket"| Channels["Channels ProtocolTypeRouter"]
+    Client --&gt;|"Pusher protocol"| SoketiLB["Soketi behind DO LB"]
+    Uvicorn --&gt;|"Transaction Pool"| PgBouncer["PgBouncer + Postgres"]
+    Uvicorn --&gt;|"Cache / Locks / RateLimit"| Redis["Redis Cluster mTLS"]
+    Uvicorn --&gt;|"Async Tasks"| RabbitMQ["RabbitMQ / Celery"]
+    Channels --&gt; Redis
+    RabbitMQ --&gt; Workers["Celery Prefork Workers"]
+    Workers --&gt;|"Zstd Sharded Buffers"| Redis
+    Workers --&gt;|"Micro-batch + Schema Evolution"| BigQuery["BigQuery activity_partitioned"]
+    Workers --&gt;|"Circuit-broken I/O"| GCS["Google Cloud Storage"]
+    Workers --&gt;|"Survey push"| SoketiLB
+    Workers --&gt;|"REST Hooks"| Automation["n8n / Zapier / Make"]
+    Workers --&gt;|"APM / Logs"| Observability["New Relic + Coralogix + Flower"]
+    Supervisors["supervisor / issue"] --&gt; Workers</code></pre>
+<hr />
+<h2 id="1-runtime-topology-async-migration-empirical-benchmarks">1. Runtime topology, async migration &amp; empirical benchmarks</h2>
+<h3 id="problem">Problem</h3>
+<p>A sync Django/WSGI stack starved under slow upstream I/O (CRM, Meet, Stripe) and contended Postgres connections on Heroku. Worker choice and HTTP client choice had to be proven under load, not assumed.</p>
+<h3 id="design">Design</h3>
+<ul>
+<li><strong>ASGI web process</strong>: Gunicorn with <code>--preload</code>, <code>uvicorn_worker.UvicornWorker</code>, jittered recycling (<code>--max-requests</code>, <code>--max-requests-jitter</code>) in <code>scripts/dyno/web.sh</code>, wrapped by PgBouncer (<code>bin/start-pgbouncer</code>) and New Relic.</li>
+<li><strong>PgBouncer transaction pooling</strong>: <code>DISABLE_SERVER_SIDE_CURSORS = True</code> in <code>breathecode/settings.py</code>.</li>
+<li><strong>Adaptive middleware</strong> (<code>breathecode/middlewares.py</code>): <code>@sync_and_async_middleware</code> powers <code>CompressResponseMiddleware</code> (negotiates <code>zstd</code> / <code>br</code> / <code>deflate</code> / <code>gzip</code>) and <code>detect_pagination_issues_middleware</code> (records unpaginated GETs into <code>monitoring.NoPagination</code>).</li>
+<li><strong>Empirical selection</strong>: Local <code>wrk</code> benches under <code>benchmarks/django-workers/</code> and <code>benchmarks/http/</code> showed Uvicorn + <code>aiohttp</code> beating Gevent/Hypercorn/HTTPX for long upstream waits without event-loop starvation. Conclusions: <a href="../infrastructure/studies/django-workers/">django-workers study</a>, <a href="../infrastructure/studies/http-clients/">http-clients study</a>, <a href="../infrastructure/journal/">journal</a>.</li>
+</ul>
+<h3 id="trade-offs">Trade-offs</h3>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Few Uvicorn workers + high connections</td>
+<td>Lower RAM; needs careful blocking-call discipline</td>
+</tr>
+<tr>
+<td>PgBouncer transaction mode</td>
+<td>No server-side cursors; some ORM patterns forbidden</td>
+</tr>
+<tr>
+<td>ADRF dual sync/async views</td>
+<td>Every method on an async view class must be async-compatible</td>
+</tr>
+</tbody>
+</table>
+<h3 id="code-references">Code references</h3>
+<ul>
+<li><code>scripts/dyno/web.sh</code>, <code>breathecode/asgi.py</code>, <code>breathecode/middlewares.py</code></li>
+<li>Studies: <a href="../infrastructure/studies/django-workers/"><code>docs/infrastructure/studies/</code></a></li>
+</ul>
+<hr />
+<h2 id="2-redis-architecture-distributed-coordination">2. Redis architecture &amp; distributed coordination</h2>
+<h3 id="problem_1">Problem</h3>
+<p>Cache, Channels, rate limits, financial locks, and Celery coordination all need a shared, failure-tolerant store across dynos.</p>
+<h3 id="design_1">Design</h3>
+<ul>
+<li><strong>Connection hardening</strong> (<code>breathecode/setup.py</code>, <code>settings.py</code> (<code>breathecode/settings.py</code>)): <code>REDIS_COM_URL</code> / <code>REDIS_URL</code>, SSL/mTLS where required, high <code>CONNECTION_POOL_KWARGS</code> max connections (~500), <code>DJANGO_REDIS_IGNORE_EXCEPTIONS = True</code> so Redis outages fail open for cache reads.</li>
+<li><strong>Test isolation</strong>: <code>CustomMemCache</code> / in-memory backends under test settings so xdist workers do not share Redis state.</li>
+<li><strong>Roles of Redis</strong>:</li>
+<li>Django cache + pre-compressed response payloads</li>
+<li>Channels <code>RedisPubSubChannelLayer</code></li>
+<li>Ephemeral job state (bulk student upload, bulk event check-in)</li>
+<li>Locks, dyno slots, rate-limit counters → full inventory in <a href="#rate-limiting-locks-tokens">§16</a></li>
+</ul>
+<h3 id="trade-offs_1">Trade-offs</h3>
+<p>Fail-open cache/rate-limit protects availability but can briefly overserve. Lock TTLs must outlive critical sections or holders can lose the lock mid-flight.</p>
+<h3 id="code-references_1">Code references</h3>
+<ul>
+<li><code>breathecode/utils/redis.py</code>, <code>breathecode/utils/locking.py</code>, <code>breathecode/celery.py</code></li>
+</ul>
+<hr />
+<h2 id="3-cache-management-serialization-query-optimization">3. Cache management, serialization &amp; query optimization</h2>
+<h3 id="problem_2">Problem</h3>
+<p>Multi-tenant list endpoints and nested serializers caused N+1 queries and stale CDN/API caches when related models changed.</p>
+<h3 id="design_2">Design</h3>
+<p><strong>Relational-graph invalidation</strong> (<code>breathecode/utils/cache.py</code>):</p>
+<ul>
+<li><code>CacheMeta</code> introspects ORM descriptors (<code>ForwardOneToOne</code>, <code>ReverseOneToOne</code>, <code>ForwardManyToOne</code>, <code>ReverseManyToOne</code>, <code>ManyToMany</code>) and synthesizes <code>DepCache</code> edges.</li>
+<li>Model <code>post_save</code> / <code>post_delete</code> → commons receivers → <code>clean_cache</code> / deduplicated <code>clean_task</code> (<code>breathecode/commons/</code>).</li>
+</ul>
+<pre class="mermaid"><code>flowchart LR
+    ModelWrite[Model save/delete] --&gt; Signals[post_save / post_delete]
+    Signals --&gt; CleanCache[clean_cache]
+    CleanCache --&gt; DepGraph[CacheMeta dependency graph]
+    DepGraph --&gt; Purge[Purge related cache keys]
+    Purge --&gt; QueuedClean[clean_task dedupe]</code></pre>
+<p><strong>Pre-compression &amp; versioning</strong>:</p>
+<ul>
+<li>Write-once JSON plus <code>zstd</code>/<code>br</code>/<code>deflate</code>/<code>gzip</code> variants in <code>cache_extension.py</code> (<code>breathecode/utils/api_view_extensions/extensions/cache_extension.py</code>), protected by <code>@circuit</code> fail-open.</li>
+<li>Generational keys (e.g. <code>SKILLS_GENERATION_KEY</code>), syllabus <code>hashed_json()</code>, event-driven workshop status invalidation.</li>
+</ul>
+<p><strong>Serialization &amp; ORM</strong>:</p>
+<ul>
+<li>Auto-eager <code>serpy.Serializer</code> wrapper (<code>breathecode/utils/serpy/serializer.py</code>)</li>
+<li><code>@cache</code>-compiled <code>LookupExtension</code></li>
+<li><code>Exists(OuterRef)</code> rewrites, telemetry prefetch helpers, opt-in heavy payment fields (<code>completion=false</code>, <code>include_billing</code>)</li>
+<li>Chunked SQL GC commands for large tables</li>
+</ul>
+<h3 id="trade-offs_2">Trade-offs</h3>
+<p>Graph invalidation can over-invalidate; pre-compressed variants burn Redis memory for hot keys; serpy is maintenance-mode — new GET endpoints prefer Capy serializers.</p>
+<hr />
+<h2 id="4-signals-event-driven-cross-app-architecture">4. Signals &amp; event-driven cross-app architecture</h2>
+<h3 id="problem_3">Problem</h3>
+<p>Tight cross-app imports created circular dependencies and ran side effects inside open DB transactions.</p>
+<h3 id="design_3">Design</h3>
+<ul>
+<li><strong><code>Emisor</code></strong> (<code>task_manager.django.dispatch.Emisor</code>) across payments, admissions, and many other apps: receivers schedule work with <code>.delay</code> / <code>.adelay</code> instead of synchronous heavy work.</li>
+<li><strong><code>transaction.on_commit</code></strong> gates in payments receivers/views so tasks only fire after commit.</li>
+<li><strong><code>send_robust</code></strong> isolates receiver failures.</li>
+<li>ORM save/delete still bridges into cache invalidation (§3).</li>
+</ul>
+<h3 id="trade-offs_3">Trade-offs</h3>
+<p>Eventual consistency: callers must not assume side effects finished. Debugging requires TaskManager / Flower, not stack traces in the request.</p>
+<h3 id="code-references_2">Code references</h3>
+<ul>
+<li><code>breathecode/payments/signals.py</code>, <code>breathecode/payments/receivers.py</code>, <a href="../signals/quickstart/">signals quickstart</a></li>
+</ul>
+<hr />
+<h2 id="5-bigquery-sharded-high-throughput-telemetry">5. BigQuery &amp; sharded high-throughput telemetry</h2>
+<h3 id="problem_4">Problem</h3>
+<p>Per-event BigQuery inserts from web/worker processes would melt quotas and amplify schema drift.</p>
+<h3 id="design_4">Design</h3>
+<pre class="mermaid"><code>flowchart LR
+    AddActivity[add_activity] --&gt; Buffer["Redis zstd buffer per worker PID"]
+    Buffer --&gt; Upload["upload_activities limit_per_dyno 2"]
+    Upload --&gt; BulkInsert[table.bulk_insert]
+    BulkInsert --&gt; Partitioned[activity_partitioned]</code></pre>
+<ul>
+<li>Buffer in Redis with zstd; flush via Celery <code>@limit_per_dyno(2)</code> (<code>breathecode/activity/tasks.py</code>).</li>
+<li>Partitioned table model + <code>BigQuerySet</code> DSL; recursive nested <code>STRUCT</code> schema merge in <code>breathecode/services/google_cloud/big_query.py</code>.</li>
+<li>Sampling-window dedupe and Redis backup keys for durability across retries.</li>
+</ul>
+<h3 id="trade-offs_4">Trade-offs</h3>
+<p>Micro-batching adds latency before analytics visibility. Schema evolution is automatic but can grow wide STRUCTs if producers are sloppy.</p>
+<hr />
+<h2 id="6-multi-academy-reporting-batch-orchestration">6. Multi-academy reporting &amp; batch orchestration</h2>
+<h3 id="problem_5">Problem</h3>
+<p>Cross-academy analytics (churn, acquisition) are too heavy for request/response and must be cancellable and progress-visible.</p>
+<h3 id="design_5">Design</h3>
+<ul>
+<li><code>BaseReport</code> + <code>ReportGenerationJob</code> parent/child fan-out; children sync progress upward; <code>select_for_update()</code> cooperative cancellation (<code>breathecode/monitoring/tasks.py</code>).</li>
+<li><code>REPORT_API_REGISTRY</code> drives discoverable report APIs (<code>api_registry.py</code> (<code>breathecode/monitoring/reports/api_registry.py</code>)).</li>
+<li>Churn: batched BigQuery CTEs (<code>UNNEST</code>, <code>ROW_NUMBER()</code>, <code>SAFE_DIVIDE</code>). Acquisition: cross-academy identity dedup.</li>
+</ul>
+<h3 id="trade-offs_5">Trade-offs</h3>
+<p>Parent/child jobs add operational complexity; BigQuery cost must be watched for wide date ranges.</p>
+<h3 id="code-references_3">Code references</h3>
+<ul>
+<li><code>breathecode/monitoring/reports/</code>, skill docs for new report types under <code>.cursor/skills/</code></li>
+</ul>
+<hr />
+<h2 id="7-real-time-dual-transport-soketi-rest-hooks">7. Real-time dual transport, Soketi &amp; REST Hooks</h2>
+<h3 id="7a-channels-vs-soketi">7a. Channels vs Soketi</h3>
+<h3 id="problem_6">Problem</h3>
+<p>In-app notifications and live survey UX needed realtime fan-out without coupling both to one transport.</p>
+<h3 id="design_6">Design</h3>
+<table>
+<thead>
+<tr>
+<th>Transport</th>
+<th>Stack</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Django Channels</strong></td>
+<td>ASGI <code>ProtocolTypeRouter</code>, Redis channel layer, <code>/ws/notification</code></td>
+<td>Per-user/academy notification groups via <code>Notification.aemit</code></td>
+</tr>
+<tr>
+<td><strong>Soketi</strong></td>
+<td>Open-source Pusher protocol behind a DigitalOcean load balancer (<code>stream.4geeks.ai</code>)</td>
+<td>Survey events to <code>public-user-{user_id}</code></td>
+</tr>
+</tbody>
+</table>
+<p>Channels paths: <code>breathecode/asgi.py</code>, <code>breathecode/websocket/</code>, <code>breathecode/notify/models.py</code>.</p>
+<p>Soketi client: <code>breathecode/feedback/services/pusher_service.py</code>; env <code>SOKETI_*</code> in settings. Connectivity: <code>test_pusher_connection.py</code> (<code>test_pusher_connection.py</code>).</p>
+<p><strong>Ops note:</strong> DigitalOcean LB hosting for Soketi is separate from the DigitalOcean <strong>VPS provisioning</strong> SDK under <code>breathecode/services/digitalocean/</code>.</p>
+<h3 id="7b-rest-hooks-n8n-zapier-make">7b. REST Hooks → n8n / Zapier / Make</h3>
+<h3 id="problem_7">Problem</h3>
+<p>Academies need outbound webhooks into automation platforms without custom per-integration code.</p>
+<h3 id="design_7">Design</h3>
+<pre class="mermaid"><code>flowchart LR
+    ModelChange[Model change / Emisor] --&gt; AutoHooks[auto_register_hooks]
+    AutoHooks --&gt; HookMgr[HookManagerClass]
+    HookMgr --&gt; CeleryHook["Celery async_deliver_hook"]
+    CeleryHook --&gt;|"POST JSON"| N8n[n8n]
+    CeleryHook --&gt; Zapier[Zapier]
+    CeleryHook --&gt; Other[Other automation URLs]
+    CeleryHook --&gt;|"obfuscated samples"| HookSample[Hook.sample_data]</code></pre>
+<ul>
+<li>SSOT: <code>HOOK_EVENTS_METADATA</code> (<code>breathecode/notify/utils/hook_events.py</code>) → <code>settings.HOOK_EVENTS</code></li>
+<li>Auto receivers: <code>auto_register_hooks.py</code> (<code>breathecode/notify/utils/auto_register_hooks.py</code>)</li>
+<li>Delivery: <code>HookManagerClass</code> (<code>breathecode/notify/utils/hook_manager.py</code>) → <code>async_deliver_hook</code> (410 deletes hook; obfuscated samples)</li>
+<li>Subscribe: <code>/v1/notify/hook/event</code>, <code>hook/me/subscribe</code>, <code>hook/academy/subscribe</code></li>
+</ul>
+<p>Operator guide: <a href="../agent-docs/HOOKS_MANAGEMENT/">HOOKS_MANAGEMENT.md</a>.</p>
+<h3 id="7c-http-streaming-chunked-uploads">7c. HTTP streaming &amp; chunked uploads</h3>
+<ul>
+<li>ASGI <code>StreamingHttpResponse</code> + GCS <code>Echo</code> streaming for large downloads (<code>breathecode/monitoring/views.py</code>, <code>breathecode/services/google_cloud/file.py</code>).</li>
+<li>Resumable chunked uploads (<code>ChunkedUploadMixin</code>) with per-chunk validation, MD5 assembly, async GCS cleanup, Notification-backed processing (<code>breathecode/media/utils.py</code>).</li>
+</ul>
+<h3 id="trade-offs_6">Trade-offs</h3>
+<p>Two realtime stacks to operate. Hooks are at-least-once HTTP POSTs — consumers must be idempotent. Chunked uploads trade complexity for memory safety.</p>
+<hr />
+<h2 id="8-graphql-query-optimization">8. GraphQL query optimization</h2>
+<h3 id="problem_8">Problem</h3>
+<p>Admissions GraphQL clients requested nested <code>timeslots</code> and optional geo distance without wanting full-table cost on every query.</p>
+<h3 id="design_8">Design</h3>
+<p>Hybrid approach in <code>breathecode/schema.py</code> / <code>breathecode/admissions/schema.py</code>:</p>
+<ul>
+<li><code>graphene-django-optimizer</code> for nested relations</li>
+<li>Custom AST selection-set inspection (<code>fields_requested</code> + <code>optimize_queryset</code>) to wire <code>select_related</code> / <code>prefetch_related</code> / conditional haversine only when requested</li>
+</ul>
+<h3 id="trade-offs_7">Trade-offs</h3>
+<p>Custom AST logic is powerful but must stay in sync with schema field names.</p>
+<hr />
+<h2 id="9-native-platform-integrations">9. Native platform integrations</h2>
+<h3 id="problem_9">Problem</h3>
+<p>Academies need first-party connectors (CRM, payments, video, cloud, messaging) with academy-scoped credentials and reliable webhook ingest.</p>
+<h3 id="design_9">Design</h3>
+<p>Inbound webhooks typically: sync verify/persist → Celery process. Outbound: service clients under <code>breathecode/services/</code> or app-local modules.</p>
+<table>
+<thead>
+<tr>
+<th>Domain</th>
+<th>Platforms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Payments</td>
+<td>Stripe (<code>payments/services/stripe.py</code>, <code>/v1/monitoring/stripe/webhook</code>)</td>
+</tr>
+<tr>
+<td>CRM / marketing</td>
+<td>ActiveCampaign, Brevo, Facebook Graph, CDP (<code>cdp.4geeks.us</code>), Google Ads export</td>
+</tr>
+<tr>
+<td>Messaging</td>
+<td>Slack, Twilio SMS, Mailgun, FCM, Discord</td>
+</tr>
+<tr>
+<td>Events / video booking</td>
+<td>Eventbrite, Luma, Calendly, Daily.co, LiveKit</td>
+</tr>
+<tr>
+<td>Google</td>
+<td>OAuth, Meet Spaces (async), Calendar, GCS, BigQuery, Datastore/NDB, Cloud Functions, reCAPTCHA Enterprise</td>
+</tr>
+<tr>
+<td>Dev / learning</td>
+<td>GitHub, LearnPack, Rigobot via <code>linked-services</code>, OpenAI (Slack), LiteLLM</td>
+</tr>
+<tr>
+<td>Infra / browsers</td>
+<td>Hostinger VPS, DigitalOcean droplets, Cloudflare Browser Run + Turnstile</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>New Relic, Coralogix, Caxton webhooks, Zyte spiders</td>
+</tr>
+<tr>
+<td>Outbound automation</td>
+<td>Notify REST Hooks (§7b)</td>
+</tr>
+<tr>
+<td>Inactive / legacy</td>
+<td>LaunchDarkly (commented; Capy Core flags), Screenshot Machine → CF Browser Run</td>
+</tr>
+</tbody>
+</table>
+<p>OAuth credential models: <code>CredentialsGithub</code>, <code>CredentialsSlack</code>, <code>CredentialsGoogle</code>, <code>CredentialsDiscord</code>, <code>CredentialsFacebook</code>.</p>
+<pre class="mermaid"><code>flowchart TB
+    subgraph inbound [Inbound webhooks]
+        StripeWH[Stripe]
+        ACWH[ActiveCampaign]
+        EBWH[Eventbrite / Luma]
+        CalWH[Calendly]
+        LPWH[LearnPack]
+    end
+    subgraph outbound [Outbound SDKs]
+        SlackOut[Slack / Twilio / Mailgun]
+        GoogleOut[GCS / BQ / Meet / Calendar]
+        VideoOut[Daily / LiveKit]
+        ProvOut[Hostinger / DO / LiteLLM]
+    end
+    subgraph oauth [OAuth stores]
+        Creds[Credentials* models]
+    end
+    inbound --&gt; CeleryProc[Celery processors]
+    outbound --&gt; ExtAPIs[External APIs]
+    oauth --&gt; outbound</code></pre>
+<h3 id="trade-offs_8">Trade-offs</h3>
+<p>Per-academy credential fan-out increases ops surface. Sync HTTP in views is discouraged for slow vendors — prefer async views + Celery.</p>
+<hr />
+<h2 id="10-conference-call-generation">10. Conference call generation</h2>
+<h3 id="problem_10">Problem</h3>
+<p>Mentorship and events need meeting URLs from multiple providers without hard-coding a single vendor.</p>
+<h3 id="design_10">Design</h3>
+<pre class="mermaid"><code>flowchart TB
+    Mentorship[Mentorship session create] --&gt;|GOOGLE_MEET| MeetSpaces[Google Meet Spaces API]
+    Mentorship --&gt;|DAILY| DailyRoom[Daily.co room]
+    Mentorship --&gt;|Calendly webhook| CalendlyURL[External join_url]
+    EventCreate[Event create_meet] --&gt;|daily| DailyEvent[Daily room]
+    EventCreate --&gt;|livekit| LiveKitRoom[LiveKit CreateRoom + JWT]
+    EventCreate --&gt;|calendar| GCalMeet[Calendar Hangouts Meet]
+    MeetSpaces --&gt; SessionURL[MentorshipSession.online_meeting_url]
+    DailyRoom --&gt; SessionURL
+    CalendlyURL --&gt; SessionURL
+    DailyEvent --&gt; EventURL[Event.live_stream_url]
+    LiveKitRoom --&gt; EventURL
+    GCalMeet --&gt; EventURL</code></pre>
+<ul>
+<li><strong>Mentorship Meet Spaces</strong>: <code>create_room_on_google_meet</code> → async <code>GoogleMeet.create_space</code> (<code>breathecode/services/google_meet/google_meet.py</code>) using academy <code>google_cloud_owner</code>; webhook subscribe via <code>GoogleApps</code> (<code>breathecode/services/google_apps/google_apps.py</code>).</li>
+<li><strong>Mentorship Daily</strong>: <code>DailyClient.create_room</code> when <code>video_provider == DAILY</code>.</li>
+<li><strong>Events</strong>: Daily or LiveKit (<code>event-{id}</code> + JWT token view); optional Calendar Hangouts Meet via <code>insert_event_with_conference</code>.</li>
+<li><strong>Calendly</strong>: copies external <code>join_url</code> only.</li>
+<li><strong>Cohorts</strong>: staff-set <code>Cohort.online_meeting_url</code> → <code>LiveClass.remote_meeting_url</code> (no auto-create).</li>
+</ul>
+<p>Provider selection: <code>MentorshipService.video_provider</code>, <code>AcademyEventSettings.default_meeting_provider</code>, <code>DEFAULT_MEETING_PROVIDER</code>.</p>
+<h3 id="trade-offs_9">Trade-offs</h3>
+<p>Two Google Meet mechanisms (Spaces vs Hangouts). Missing academy Google owner aborts Meet creation for that academy only. LiveKit/Daily use sync HTTP in views.</p>
+<hr />
+<h2 id="11-calendar-synchronizations">11. Calendar synchronizations</h2>
+<h3 id="problem_11">Problem</h3>
+<p>Keep Google Calendar, Calendly bookings, and student-facing iCal feeds consistent with BreatheCode events/sessions.</p>
+<h3 id="design_11">Design</h3>
+<ul>
+<li><strong>Google Calendar write path</strong>: owner OAuth → insert/update + attendees; store <code>Event.calendar_event_id</code>. One-way (no Calendar push channel).</li>
+<li><strong>Attendee supervisor</strong>: <code>breathecode/events/supervisors.py</code> reconciles check-ins → Calendar attendees on a short delta.</li>
+<li><strong>Meet lifecycle webhooks</strong>: Pub/Sub → HMAC <code>GOOGLE_WEBHOOK_SECRET</code> → <code>/v1/auth/google/webhook</code> → session start/end and join/leave (credential fan-out across academy owners).</li>
+<li><strong>Calendly</strong>: org subscribe <code>invitee.created</code> / <code>canceled</code> → Celery → <code>MentorshipSession</code>.</li>
+<li><strong>iCal feeds</strong>: <code>/v1/events/ical/cohorts</code>, <code>/ical/events</code>, <code>/ical/student/&lt;id|me&gt;</code> — LOCATION = meeting URL; multi-academy query params.</li>
+</ul>
+<h3 id="trade-offs_10">Trade-offs</h3>
+<p>One-way Calendar sync can drift if users edit Google directly. Meet webhook fan-out is expensive/fragile. Timeslot recurrence/timezone encoding remains a known complexity area.</p>
+<hr />
+<h2 id="12-supervisors-task-logs-self-healing-ops">12. Supervisors, task logs &amp; self-healing ops</h2>
+<h3 id="problem_12">Problem</h3>
+<p>Payment delivery, seat topology, surveys, and LLM entitlements can drift after partial failures; humans cannot babysit every queue.</p>
+<h3 id="design_12">Design</h3>
+<ul>
+<li>Framework: <code>@supervisor</code> / <code>@issue</code> (<code>breathecode/utils/decorators/supervisor.py</code>); models <code>Supervisor</code> / <code>SupervisorIssue</code>; runner command + Celery tasks in <code>breathecode/monitoring/</code>.</li>
+<li>Coverage:</li>
+<li><strong>Payments</strong>: consumption sessions, pending bags, Stripe checkout errors, plan-financing drift, deprovision, billing-team seats/strategy/flags</li>
+<li><strong>Feedback</strong>: mentorship sessions missing surveys</li>
+<li><strong>Events</strong>: calendar attendee sync</li>
+<li><strong>Provisioning</strong>: LLM users without budget</li>
+<li><strong>Registry</strong>: asset integrity (detect-only)</li>
+<li><strong>TaskManager</strong>: <code>celery-task-manager</code> plugin; <code>check_task_status</code> (<code>breathecode/monitoring/management/commands/check_task_status.py</code>), <code>clear_task_manager_queue</code> (<code>breathecode/monitoring/management/commands/clear_task_manager_queue.py</code>).</li>
+<li>Celery tuning: <code>task_acks_late</code>, <code>task_reject_on_worker_lost</code>, <code>--prefetch-multiplier=1</code>, multi-tier <code>TaskPriority</code> (<code>breathecode/celery.py</code>, <code>scripts/dyno/celeryworker.sh</code>).</li>
+</ul>
+<p>Deep dive: <a href="../advanced/supervisor/">supervisor.md</a>, <a href="../workers/">workers.md</a>, <a href="../troubleshooting/check_task_status/">check_task_status</a>. Financial locks and <code>@consume</code> leases: <a href="#rate-limiting-locks-tokens">§16</a>.</p>
+<h3 id="trade-offs_11">Trade-offs</h3>
+<p>Supervisors must be idempotent; aggressive deltas load the DB. Detect-only supervisors still need human follow-up.</p>
+<hr />
+<h2 id="13-multi-platform-observability-stack">13. Multi-platform observability stack</h2>
+<h3 id="problem_13">Problem</h3>
+<p>Need APM, log shipping, queue visibility, and first-party synthetic checks without a single-vendor lock-in.</p>
+<h3 id="design_13">Design</h3>
+<table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Tool</th>
+<th>Wiring</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>APM</td>
+<td>New Relic</td>
+<td><code>wsgi.py</code> (<code>breathecode/wsgi.py</code>), <code>newrelic-admin</code> in dyno scripts, change-tracking workflow</td>
+</tr>
+<tr>
+<td>Logs</td>
+<td>Coralogix</td>
+<td>Logging handler when <code>CORALOGIX_*</code> set in settings</td>
+</tr>
+<tr>
+<td>Queues</td>
+<td>Flower</td>
+<td><code>flowerworker</code> Procfile + <code>scripts/dyno/flower.sh</code></td>
+</tr>
+<tr>
+<td>Synthetics</td>
+<td>Monitoring app</td>
+<td><code>Application</code> / <code>Endpoint</code> ping tasks; 18+ <code>breathecode/monitoring/scripts/</code></td>
+</tr>
+<tr>
+<td>Analytics reports</td>
+<td>First-party</td>
+<td>Acquisition / churn report generators</td>
+</tr>
+<tr>
+<td>Pipeline hooks</td>
+<td>Caxton</td>
+<td><code>/v1/monitoring/caxton/webhook</code></td>
+</tr>
+<tr>
+<td>Feature flags</td>
+<td>Capy Core</td>
+<td>LaunchDarkly client present but inactive</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="../apps/monitoring/introduction/">apps/monitoring</a>.</p>
+<h3 id="trade-offs_12">Trade-offs</h3>
+<p>Multiple vendors to configure/secrets-rotate. Coveralls/Codecov historically present but coverage fail-under is not enforced in CI (§15).</p>
+<hr />
+<h2 id="14-localhost-stress-tests-slow-query-detection">14. Localhost stress tests &amp; slow-query detection</h2>
+<h3 id="problem_14">Problem</h3>
+<p>Need to find slow endpoints and worker regressions before production, and catch accidental unpaginated list APIs.</p>
+<h3 id="design_14">Design</h3>
+<ul>
+<li><strong><code>wrk</code> benches</strong> (no Locust): <code>benchmarks/http/</code>, <code>benchmarks/django-workers/</code> → studies under <a href="../infrastructure/studies/django-workers/"><code>docs/infrastructure/studies/</code></a>.</li>
+<li><strong>pytest <code>--durations=1</code></strong>: every parallel/CI wrapper surfaces slowest tests (<code>scripts/parallel_test.py</code>, <code>parallel_coverage_ci.py</code> (<code>scripts/parallel_coverage_ci.py</code>)).</li>
+<li><strong>Pagination detector</strong>: middleware → <code>monitoring.NoPagination</code> admin.</li>
+<li><strong>SQL Explorer</strong>: <code>/explorer/</code> with <code>EXPLORER_SQL_BLACKLIST</code> for interactive localhost query inspection.</li>
+<li>Production SQL timing: New Relic APM (no dedicated in-repo slow-SQL scripts).</li>
+</ul>
+<h3 id="trade-offs_13">Trade-offs</h3>
+<p>wrk studies are manual/local, not CI gates. SQLite test DB (§15) will not catch Postgres-specific query plans.</p>
+<hr />
+<h2 id="15-continuous-integration-seeders-mocks-parallel-testing">15. Continuous integration, seeders, mocks &amp; parallel testing</h2>
+<h3 id="problem_15">Problem</h3>
+<p>A large Django suite must stay fast, deterministic, and safe from real HTTP, while localhost still needs realistic seed data.</p>
+<h3 id="design_15">Design</h3>
+<h4 id="ci-pipeline">CI pipeline</h4>
+<p>Single fat workflow <code>.github/workflows/checks.yml</code>: Poetry 3.13 venv cache on <code>poetry.lock</code> → soft-fail flake8 slices + hard-fail migrations/deps → soft-fail pre-commit → hard-fail <code>poetry run test:ci</code> → mkdocs deploy / Docker Hub on selected branches. Companion New Relic change-tracking workflow.</p>
+<pre class="mermaid"><code>flowchart TB
+    cache[cache poetry venv] --&gt; migrations[migrations check]
+    cache --&gt; deps[dependencies freshness]
+    cache --&gt; flakeF[flake8 F soft]
+    cache --&gt; flakeN[flake8 N soft]
+    cache --&gt; flakeB[flake8 B soft]
+    migrations --&gt; linter[pre-commit soft]
+    migrations --&gt; tests["tests pytest-xdist -n auto"]
+    tests --&gt; dockerhub[Docker Hub push]
+    linter --&gt; pages[mkdocs gh-deploy]</code></pre>
+<h4 id="parallel-testing">Parallel testing</h4>
+<ul>
+<li><code>pytest-xdist -n auto</code> inside one job (no Actions matrix shards).</li>
+<li>Scripts: <code>test:parallel</code> (<code>--nomigrations</code>), <code>test:ci</code> (XML coverage, prints <code>RANDOM_SEED</code> for flake replay).</li>
+<li><strong>SQLite <code>:memory:</code> per worker</strong> via <code>test_settings</code> + root <code>conftest.py</code> (<code>conftest.py</code>) — natural isolation.</li>
+<li>Autouse isolation: signals off, hooks noop, Celery <code>.delay</code> shim, cache clear, <code>patch_request</code>.</li>
+</ul>
+<h4 id="seeders-dev-test">Seeders (dev ≠ test)</h4>
+<ul>
+<li>Dev: <code>load_dev_fixtures</code> (<code>breathecode/admissions/management/commands/load_dev_fixtures.py</code>) + per-app <code>fixtures/dev_data.json</code> + <code>seed_*</code> commands.</li>
+<li>Tests: capy-core <code>database</code> fixture for new work; legacy mixer/<code>bc.database</code> still present (deprecated for new tests).</li>
+<li>Cypress mixer API gated by <code>ALLOW_UNSAFE_CYPRESS_APP</code>.</li>
+</ul>
+<h4 id="mocks">Mocks</h4>
+<p>Shared <code>breathecode/tests/mocks/</code> (requests, celery, GCS, Eventbrite, Luma, Mailgun, Slack, …) plus app-local packs. Modern style: <code>monkeypatch</code> + staging <code>http</code> fixture. No freezegun/responses/respx.</p>
+<p>How-to: <a href="../testing/running-tests/">running-tests.md</a>, <a href="../testing/mocks/using-mocks/">mocks</a>.</p>
+<h3 id="trade-offs_14">Trade-offs</h3>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>xdist in one job</td>
+<td>Simpler than matrix; limited by runner CPUs</td>
+</tr>
+<tr>
+<td>SQLite tests</td>
+<td>Fast; not Postgres-parity</td>
+</tr>
+<tr>
+<td>Soft-fail lint</td>
+<td>Noise can hide style debt</td>
+</tr>
+<tr>
+<td>Coverage XML without fail-under</td>
+<td>Visibility without gate</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="16-rate-limiting-redis-locks-leases-multi-token-security">16. Rate limiting, Redis locks / leases &amp; multi-token security</h2>
+<p><a id="rate-limiting-locks-tokens"></a></p>
+<h3 id="16a-fixed-window-rate-limiting">16a. Fixed-window rate limiting</h3>
+<h3 id="problem_16">Problem</h3>
+<p>Auth and marketing endpoints are abused by credential stuffing and spam without a global WAF dependency.</p>
+<h3 id="design_16">Design</h3>
+<p><code>breathecode/utils/decorators/rate_limit.py</code>:</p>
+<ul>
+<li>Redis/Django-cache fixed windows; keys <code>ratelimit:{scope}:{key}:{sha256(value)[:16]}</code></li>
+<li>Rates like <code>10/h</code>, <code>5/15m</code>; fail-open; kill switches <code>RATE_LIMIT_ENABLED</code>, <code>RATE_LIMIT_DISABLED_SCOPES</code></li>
+<li><code>@rate_limit</code> keys: <code>ip</code>, <code>user</code>, <code>body:</code>, <code>query:</code>, <code>kwarg:</code>, callable; stackable; <code>silent=True</code></li>
+<li>Login: <code>login_protection.py</code> (<code>breathecode/authenticate/utils/login_protection.py</code>) failure-only IP+email + optional Turnstile</li>
+<li>Call sites: subscribe / password-reset / pick-password; marketing lead reports</li>
+<li>Secondary: a few payments views use DRF <code>UserRateThrottle</code> / <code>AnonRateThrottle</code> (no global DEFAULT_THROTTLE)</li>
+</ul>
+<h3 id="16b-redis-locks-dyno-slots-consumption-leases-traffic-light">16b. Redis locks, dyno slots &amp; consumption leases (“traffic light”)</h3>
+<h3 id="problem_17">Problem</h3>
+<p>Concurrent checkout, recharge, and heavy worker tasks must not double-charge or stampede shared resources.</p>
+<h3 id="design_17">Design</h3>
+<p>No Redlock product — redis-py <code>Lock</code> with TTL as lease. Practical traffic-light: <strong>acquire → green run / red retry</strong>.</p>
+<pre class="mermaid"><code>flowchart LR
+    TaskOrRequest[Task or request] --&gt; TryLock{Redis Lock acquire}
+    TryLock --&gt;|"acquired green"| CriticalSection[Run critical section]
+    TryLock --&gt;|"LockError red"| RetryOr408[RetryTask or HTTP 408]
+    CriticalSection --&gt; Release[Release / TTL lease expiry]</code></pre>
+<table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Keys / API</th>
+<th>Semantics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blocking financial locks</td>
+<td><code>lock:bag:user-{email}</code>, <code>lock:subscription:{id}</code>, <code>lock:plan_financing:{id}</code></td>
+<td>~30s timeout/blocking; LockError → 408</td>
+</tr>
+<tr>
+<td>Non-blocking recharge</td>
+<td><code>process_auto_recharge:{Class}:{id}</code></td>
+<td><code>blocking_timeout=0</code> → <code>RetryTask</code>; TTL 300</td>
+</tr>
+<tr>
+<td>Dyno slot semaphore</td>
+<td><code>lock:task:dyno-slot:{task}:{dyno}:{slot}</code> via <code>@limit_per_dyno</code></td>
+<td>Non-blocking; exhausted → <code>RetryTask</code>; TTL ~600</td>
+</tr>
+<tr>
+<td>Worker index lease</td>
+<td><code>lock:workers</code></td>
+<td>Short lock while assigning Celery worker PID</td>
+</tr>
+<tr>
+<td>Other</td>
+<td><code>lock:session:{id}:answer</code>, <code>lock:activity:worker-{n}</code>, <code>cache:descriptor:{key}</code></td>
+<td>Feedback / activity / cache clean</td>
+</tr>
+<tr>
+<td>Consumable session lease</td>
+<td><code>@consume</code> + <code>ConsumptionSession</code></td>
+<td>Time-boxed claim of a paid service before discount</td>
+</tr>
+</tbody>
+</table>
+<p>Helpers: <code>breathecode/utils/redis.py</code>, <code>breathecode/utils/decorators/task.py</code>, <code>breathecode/utils/decorators/consume.py</code>. Adjacent: Stripe checkout idempotency, service deprovisioner registry.</p>
+<h3 id="16c-typed-tokens-authentication">16c. Typed tokens &amp; authentication</h3>
+<h3 id="problem_18">Problem</h3>
+<p>Sessions, magic links, academy automation, and first-party apps need different lifetimes and revocation rules.</p>
+<h3 id="design_18">Design</h3>
+<p>Default API auth: <code>ExpiringTokenAuthentication</code> (<code>breathecode/authenticate/authentication.py</code>) — opaque Bearer/<code>Token</code> header.</p>
+<p><code>authenticate.Token</code> types (<code>models.py</code> (<code>breathecode/authenticate/models.py</code>)):</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Lifetime / behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>login</code></td>
+<td>~7 days</td>
+</tr>
+<tr>
+<td><code>temporal</code></td>
+<td>~24 hours</td>
+</tr>
+<tr>
+<td><code>short</code></td>
+<td>~15 minutes</td>
+</tr>
+<tr>
+<td><code>one_time</code></td>
+<td>No expiry; destroyed on use</td>
+</tr>
+<tr>
+<td><code>permanent</code></td>
+<td>No expiry — academy tokens on synthetic user <code>username=academy.slug</code></td>
+</tr>
+</tbody>
+</table>
+<p>Mint via temporal/academy token views; academy create signal auto-mints academy token; <code>revoke_user_sessions</code> for login/temporal/short. Main API is <strong>not</strong> user-JWT login — JWTs are for Linked Services and niche cases (e.g. LiveKit join).</p>
+<p>Docs: <a href="../security/authentication-class/">authentication-class</a>.</p>
+<h3 id="16d-authorization-multi-tenant-scopes">16d. Authorization &amp; multi-tenant scopes</h3>
+<ul>
+<li><code>@capable_of</code> / async variants: academy from URL / <code>Academy</code> header / query → <code>ProfileAcademy</code> + role capabilities (<code>capable_of.py</code> (<code>breathecode/utils/decorators/capable_of.py</code>)).</li>
+<li><code>@has_permission</code> for Django-permission endpoints.</li>
+<li>Linked Services: JWT HS256/HS512/EdDSA + <code>@scope([...])</code>; <code>App</code> / <code>FirstPartyCredentials</code> / agreements / first-party webhooks.</li>
+<li>Flow: authenticate → <code>@capable_of</code> → view. Capability catalog: <a href="../security/capabilities/">capabilities.md</a>, <a href="../security/schema-link/">schema-link</a>.</li>
+</ul>
+<h3 id="16e-webhook-verification-redirects-pii">16e. Webhook verification, redirects &amp; PII</h3>
+<ul>
+<li>Stripe <code>construct_event</code> (per-academy or global secret); Luma HMAC; Coinbase signature header; Google webhook HMAC; Caxton shared secret; Linked Services app webhooks.</li>
+<li>Redirect allowlist helper <code>redirects.py</code> (<code>breathecode/authenticate/utils/redirects.py</code>) — intended first-party/academy allowlist; <strong>current temporary Codespaces bypass</strong> (<code>return True</code> at top) is known debt.</li>
+<li>REST Hook sample obfuscation (<code>obfuscation.py</code> (<code>breathecode/notify/utils/obfuscation.py</code>)); CSRF middleware with GraphQL <code>csrf_exempt</code> exception.</li>
+</ul>
+<h3 id="trade-offs_15">Trade-offs</h3>
+<table>
+<thead>
+<tr>
+<th>Choice</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed-window rate limits</td>
+<td>Burst at window edges; hashed keys hard to inspect</td>
+</tr>
+<tr>
+<td>Lock TTL as lease</td>
+<td>Crash-safe, but TTL too short → lost lock</td>
+</tr>
+<tr>
+<td>Opaque typed tokens</td>
+<td>Simple clients; Linked Services need separate JWT path</td>
+</tr>
+<tr>
+<td>Soft redirect bypass</td>
+<td>Convenience vs open-redirect risk until removed</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="libraries-extracted-from-this-platform">Libraries extracted from this platform</h2>
+<p>Operational complexity that outgrew the monolith was extracted into first-party packages used here and elsewhere:</p>
+<ul>
+<li><a href="https://breatheco-de.github.io/capy-core/">capy-core</a> — exceptions, i18n, fixtures, feature flags</li>
+<li><a href="https://breatheco-de.github.io/celery-task-manager-django-plugin/">celery-task-manager</a> — TaskManager, Emisor, Abort/Retry</li>
+<li><a href="https://breatheco-de.github.io/linked-services-django-plugin/">linked-services</a> — first-party JWT apps and scopes</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      <script id="__config" type="application/json">{"base": "..", "features": [], "search": "../assets/javascripts/workers/search.f8cc74c7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.c8b220af.min.js"></script>
+      
+    
+  </body>
+</html>
