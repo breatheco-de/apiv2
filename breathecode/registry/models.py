@@ -122,30 +122,22 @@ class ContentSite(models.Model):
     ContentSite defines the domain and configuration for a category's content site.
     Used to generate URLs for asset references in markdown.
     """
-    domain_url = models.URLField(
-        help_text="Base domain URL for the content site (e.g., https://content.4geeks.com)"
-    )
+
+    domain_url = models.URLField(help_text="Base domain URL for the content site (e.g., https://content.4geeks.com)")
     title = models.CharField(max_length=200)
     auto_generate_previews = models.BooleanField(
-        default=False,
-        help_text="Whether to automatically generate preview images"
+        default=False, help_text="Whether to automatically generate preview images"
     )
     preview_generation_url = models.URLField(
-        null=True,
-        blank=True,
-        default=None,
-        help_text="URL endpoint for generating preview images (will be POSTed to)"
+        null=True, blank=True, default=None, help_text="URL endpoint for generating preview images (will be POSTed to)"
     )
-    academy = models.ForeignKey(
-        Academy,
-        on_delete=models.CASCADE,
-        help_text="The academy this content site belongs to"
-    )
+    academy = models.ForeignKey(Academy, on_delete=models.CASCADE, help_text="The academy this content site belongs to")
     created_at = models.DateTimeField(auto_now_add=True, editable=False)
     updated_at = models.DateTimeField(auto_now=True, editable=False)
 
     def __str__(self):
         return f"{self.title} ({self.domain_url})"
+
 
 class AssetCategory(models.Model):
 
@@ -194,6 +186,7 @@ class AssetCategory(models.Model):
                 raise Exception(f"Category with slug {self.slug} already exists on this academy")
 
         super().save(*args, **kwargs)
+
 
 class KeywordCluster(models.Model):
 
@@ -404,7 +397,9 @@ class Asset(models.Model):
         help_text="Brief for the copywriters, mainly used to describe what this lessons needs to be about",
     )
 
-    learnpack_id = models.IntegerField(null=True, blank=True, default=None, help_text="LearnPack ID of the asset, used for better integration")
+    learnpack_id = models.IntegerField(
+        null=True, blank=True, default=None, help_text="LearnPack ID of the asset, used for better integration"
+    )
 
     learnpack_deploy_url = models.URLField(
         null=True,
@@ -472,7 +467,10 @@ class Asset(models.Model):
     graded = models.BooleanField(
         default=False,
         db_index=True,
-        help_text="Deprecated. All assets are graded with AI. Do not use this flag to enable grading or telemetry.",
+        help_text=(
+            "Legacy asset flag. All assets are graded with AI and telemetry scores are always calculated. "
+            "When true, it only controls whether a LearnPack session may update the student task."
+        ),
     )
     gitpod = models.BooleanField(
         default=False,
@@ -698,9 +696,7 @@ class Asset(models.Model):
                 context += "This asset is external, which means it opens outside 4geeks. "
 
             if self.interactive:
-                context += (
-                    "This asset opens as a LearnPack Package so it has a step-by-step of the exercises that you should follow. "
-                )
+                context += "This asset opens as a LearnPack Package so it has a step-by-step of the exercises that you should follow. "
 
             if self.gitpod:
                 context += (
@@ -727,9 +723,7 @@ class Asset(models.Model):
                 context += "This project should be delivered by sending a github repository URL. "
 
             if self.asset_type == "PROJECT" and self.delivery_instructions and self.delivery_formats:
-                context += (
-                    f"This project should be delivered by adding a file of one of these types: {self.delivery_formats}. "
-                )
+                context += f"This project should be delivered by adding a file of one of these types: {self.delivery_formats}. "
 
             if self.asset_type == "PROJECT" and self.delivery_regex_url:
                 context += (
@@ -764,7 +758,6 @@ class Asset(models.Model):
                     "\n\n"
                     f"{self.solution_readme}."
                 )
-           
 
             return context
         except Exception as e:
@@ -1049,7 +1042,11 @@ class Asset(models.Model):
         config = {
             "slug": self.slug,
             "title": title if len(title) > 1 else (list(title.values())[0] if title else self.title or ""),
-            "description": description if len(description) > 1 else (list(description.values())[0] if description else self.description or ""),
+            "description": (
+                description
+                if len(description) > 1
+                else (list(description.values())[0] if description else self.description or "")
+            ),
             "preview": self.preview or "",
             "difficulty": (self.difficulty or "").upper() if self.difficulty else None,
             "duration": self.duration,
@@ -1070,7 +1067,9 @@ class Asset(models.Model):
             if video_intro:
                 config["video"]["intro"] = video_intro if len(video_intro) > 1 else list(video_intro.values())[0]
             if video_solution:
-                config["video"]["solution"] = video_solution if len(video_solution) > 1 else list(video_solution.values())[0]
+                config["video"]["solution"] = (
+                    video_solution if len(video_solution) > 1 else list(video_solution.values())[0]
+                )
         if self.agent:
             config["editor"] = {"agent": self.agent}
         if self.interactive:
@@ -1079,13 +1078,39 @@ class Asset(models.Model):
             config["localhostOnly"] = not self.gitpod
         if delivery_instructions or self.delivery_formats or self.delivery_regex_url:
             config["delivery"] = {
-                "instructions": delivery_instructions if len(delivery_instructions) > 1 else (list(delivery_instructions.values())[0] if delivery_instructions else self.delivery_instructions or ""),
+                "instructions": (
+                    delivery_instructions
+                    if len(delivery_instructions) > 1
+                    else (
+                        list(delivery_instructions.values())[0]
+                        if delivery_instructions
+                        else self.delivery_instructions or ""
+                    )
+                ),
                 "formats": [f.strip() for f in (self.delivery_formats or "url").split(",")],
                 "regex": (self.delivery_regex_url or "").replace("\\", "\\\\"),
             }
 
         if self.config:
-            for key in ["slug", "title", "description", "preview", "difficulty", "duration", "template_url", "gitpod", "technologies", "skills", "projectType", "solution", "video", "editor", "grading", "localhostOnly", "delivery"]:
+            for key in [
+                "slug",
+                "title",
+                "description",
+                "preview",
+                "difficulty",
+                "duration",
+                "template_url",
+                "gitpod",
+                "technologies",
+                "skills",
+                "projectType",
+                "solution",
+                "video",
+                "editor",
+                "grading",
+                "localhostOnly",
+                "delivery",
+            ]:
                 if key not in config and key in self.config:
                     config[key] = self.config[key]
 
@@ -1260,7 +1285,10 @@ class Asset(models.Model):
             instructions = updated_fields["delivery_instructions"]
             if instructions is None:
                 if "instructions" in config["delivery"]:
-                    if isinstance(config["delivery"]["instructions"], dict) and asset.lang in config["delivery"]["instructions"]:
+                    if (
+                        isinstance(config["delivery"]["instructions"], dict)
+                        and asset.lang in config["delivery"]["instructions"]
+                    ):
                         del config["delivery"]["instructions"][asset.lang]
                     else:
                         del config["delivery"]["instructions"]
@@ -1280,7 +1308,9 @@ class Asset(models.Model):
                 config["delivery"] = {}
             formats = updated_fields["delivery_formats"]
             if formats:
-                config["delivery"]["formats"] = [f.strip() for f in formats.split(",")] if isinstance(formats, str) else formats
+                config["delivery"]["formats"] = (
+                    [f.strip() for f in formats.split(",")] if isinstance(formats, str) else formats
+                )
             else:
                 config["delivery"]["formats"] = []
 
@@ -1293,7 +1323,9 @@ class Asset(models.Model):
         if "technologies" in updated_fields:
             technologies = updated_fields["technologies"]
             if technologies and isinstance(technologies, list) and len(technologies) > 0:
-                config["technologies"] = [t.slug for t in technologies] if hasattr(technologies[0], "slug") else technologies
+                config["technologies"] = (
+                    [t.slug for t in technologies] if hasattr(technologies[0], "slug") else technologies
+                )
             else:
                 config["technologies"] = []
 
@@ -1499,7 +1531,9 @@ class Asset(models.Model):
             is_alias = False
 
         if alias is None:
-            AssetErrorLog.log_once(slug=AssetErrorLogType.SLUG_NOT_FOUND, path=asset_slug, asset_type=asset_type, user=user)
+            AssetErrorLog.log_once(
+                slug=AssetErrorLogType.SLUG_NOT_FOUND, path=asset_slug, asset_type=asset_type, user=user
+            )
             return None
         elif asset_type is not None and alias.asset.asset_type.lower() == asset_type.lower():
             AssetErrorLog.log_once(
