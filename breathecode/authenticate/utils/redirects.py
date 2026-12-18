@@ -22,6 +22,7 @@ __all__ = [
     "get_allowed_redirect_hosts",
     "invalidate_academy_redirect_hosts",
     "is_allowed_redirect_url",
+    "is_redirect_allowlist_enforced",
     "validate_redirect_url",
 ]
 
@@ -92,10 +93,7 @@ def _is_first_party_host(hostname: str) -> bool:
     return any(hostname == domain or hostname.endswith("." + domain) for domain in FIRST_PARTY_DOMAINS)
 
 
-def is_allowed_redirect_url(url: Optional[str]) -> bool:
-    # Temporary: Codespaces and the Copilot extension call back to hosts outside the allowlist.
-    return True
-
+def _passes_allowlist(url: Optional[str]) -> bool:
     if not url or not isinstance(url, str):
         return False
 
@@ -125,6 +123,33 @@ def is_allowed_redirect_url(url: Optional[str]) -> bool:
         return True
 
     return hostname in get_allowed_redirect_hosts()
+
+
+def is_redirect_allowlist_enforced() -> bool:
+    """Whether urls outside the allowlist are rejected (enforce mode) or only reported (report-only mode)."""
+    return os.getenv("REDIRECT_ALLOWLIST_ENFORCED", "false").strip().lower() in ("1", "true", "yes")
+
+
+def is_allowed_redirect_url(url: Optional[str]) -> bool:
+    """
+    Return whether a client-supplied redirect url may be followed.
+
+    Known gap, being closed in two steps (open redirect risk while report-only):
+    Codespaces and the Copilot extension call back to hosts we haven't registered yet, so the
+    allowlist ships in report-only mode. Every url that fails the checks is still allowed, but
+    its host is logged as `redirect_allowlist_miss`. Once those logs show the full set of real
+    callers, add them to the allowlist and set REDIRECT_ALLOWLIST_ENFORCED=true.
+    """
+    if _passes_allowlist(url):
+        return True
+
+    if is_redirect_allowlist_enforced():
+        return False
+
+    # never log the full url, the query string may contain tokens
+    host = "<empty>" if not url else (_get_hostname(url) or "<invalid>")
+    logger.warning("redirect_allowlist_miss host=%s", host)
+    return True
 
 
 def validate_redirect_url(url: Optional[str], lang: str = "en") -> str:
