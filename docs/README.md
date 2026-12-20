@@ -5,7 +5,7 @@ A comprehensive Django-based API for managing educational technology platforms, 
 ## Table of Contents
 
 - [Overview](#overview)
-- [Architecture](#architecture) ([ENGINEERING.md](ENGINEERING.md))
+- [Architecture](#architecture) ([engineering.md](https://github.com/breatheco-de/apiv2/blob/main/memory-bank/engineering.md))
 - [Core Apps](#core-apps)
 - [Support Services](#support-services)
 - [Key Dependencies](#key-dependencies)
@@ -35,7 +35,7 @@ The BreatheCode API is a Django-based platform that provides comprehensive funct
 
 The API follows Django's MVT (Model-View-Template) pattern with a REST API focus. It's built around the concept of **Academies** as the main organizational unit, with all other entities being scoped to specific academies.
 
-For a deep dive into runtime topology, Redis, caching, BigQuery, realtime/Soketi, REST Hooks, integrations, supervisors, CI, rate limiting, locks, and multi-token auth, see **[ENGINEERING.md](ENGINEERING.md)**.
+For a deep dive into runtime topology, Redis, caching, BigQuery, realtime/Soketi, REST Hooks, integrations, supervisors, CI, rate limiting, locks, and multi-token auth, see **[engineering.md](https://github.com/breatheco-de/apiv2/blob/main/memory-bank/engineering.md)**.
 
 ### Core Principles
 - **Multi-tenancy**: Each academy operates independently

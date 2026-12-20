@@ -822,45 +822,67 @@ class V2AcademyActivityReportView(APIView):
 
     @capable_of("read_activity")
     def get(self, request, academy_id=None):
-        query = request.GET.get("query", "{}")
-
-        query = json.loads(query)
+        lang = get_user_language(request)
         result = BigQuery.table(ACTIVITY_TABLE_NAME)
+        aggs = None
 
-        fields = request.GET.get("fields", None)
-        if fields is not None:
-            result = result.select(*fields.split(","))
+        try:
+            query = json.loads(request.GET.get("query", "{}"))
+            if not isinstance(query, dict):
+                raise ValueError("query must be a JSON object")
 
-        by = request.GET.get("by", None)
-        if by is not None:
-            result = result.group_by(*by.split(","))
+            fields = request.GET.get("fields", None)
+            if fields is not None:
+                result = result.select(*fields.split(","))
 
-        order = request.GET.get("order", None)
-        if order is not None:
-            result = result.order_by(*order.split(","))
+            by = request.GET.get("by", None)
+            if by is not None:
+                result = result.group_by(*by.split(","))
 
-        limit = request.GET.get("limit", None)
-        if limit is not None:
-            result = result.limit_by(limit)
+            order = request.GET.get("order", None)
+            if order is not None:
+                result = result.order_by(*order.split(","))
 
-        if "filter" in query:
-            result = result.filter(**query["filter"])
+            limit = request.GET.get("limit", None)
+            if limit is not None:
+                result = result.limit_by(limit)
 
-        if "grouping_function" in query:
-            grouping_function = query["grouping_function"]
-            aggs = []
-            if "sum" in grouping_function:
-                for value in grouping_function["sum"]:
-                    aggs.append(Sum(value))
+            if "filter" in query:
+                result = result.filter(**query["filter"])
 
-            if "count" in grouping_function:
-                for value in grouping_function["count"]:
-                    aggs.append(Count(value))
+            result = result.scope_academy(int(academy_id))
 
-            if "avg" in grouping_function:
-                for value in grouping_function["avg"]:
-                    aggs.append(Avg(value))
+            if "grouping_function" in query:
+                grouping_function = query["grouping_function"]
+                aggs = []
+                if "sum" in grouping_function:
+                    for value in grouping_function["sum"]:
+                        aggs.append(Sum(value))
 
+                if "count" in grouping_function:
+                    for value in grouping_function["count"]:
+                        aggs.append(Count(value))
+
+                if "avg" in grouping_function:
+                    for value in grouping_function["avg"]:
+                        aggs.append(Avg(value))
+
+            # render before executing so malformed input never reaches BigQuery
+            result.sql(aggs)
+            result.get_params()
+
+        except (ValueError, TypeError):
+            raise ValidationException(
+                translation(
+                    lang,
+                    en="Invalid report query",
+                    es="Consulta de reporte inválida",
+                    slug="invalid-report-query",
+                ),
+                code=400,
+            )
+
+        if aggs is not None:
             result = result.aggregate(*aggs)
         else:
             result = result.build()

@@ -2,7 +2,7 @@
 
 Technical reference for the major engineering challenges solved across the multi-app platform. Each section follows **Problem → Design → Trade-offs → Code references**. How-to runbooks live elsewhere; this document explains *why* the architecture looks the way it does.
 
-Related docs: [Infrastructure studies](infrastructure/studies/django-workers.md), [Workers](workers.md), [Supervisors](advanced/supervisor.md), [Hooks](agent-docs/HOOKS_MANAGEMENT.md), [Security](security/introduction.md), [Testing](testing/running-tests.md), [Monitoring](apps/monitoring/introduction.md).
+Related docs: [Infrastructure studies](../docs/infrastructure/studies/django-workers.md), [Workers](../docs/workers.md), [Supervisors](../docs/advanced/supervisor.md), [Hooks](../docs/agent-docs/HOOKS_MANAGEMENT.md), [Security](../docs/security/introduction.md), [Testing](../docs/testing/running-tests.md), [Monitoring](../docs/apps/monitoring/introduction.md).
 
 ## System overview
 
@@ -14,6 +14,7 @@ flowchart LR
     Uvicorn -->|"Transaction Pool"| PgBouncer["PgBouncer + Postgres"]
     Uvicorn -->|"Cache / Locks / RateLimit"| Redis["Redis Cluster mTLS"]
     Uvicorn -->|"Async Tasks"| RabbitMQ["RabbitMQ / Celery"]
+    Uvicorn -->|"sync parameterized reads"| BigQuery
     Channels --> Redis
     RabbitMQ --> Workers["Celery Prefork Workers"]
     Workers -->|"Zstd Sharded Buffers"| Redis
@@ -37,8 +38,13 @@ A sync Django/WSGI stack starved under slow upstream I/O (CRM, Meet, Stripe) and
 
 - **ASGI web process**: Gunicorn with `--preload`, `uvicorn_worker.UvicornWorker`, jittered recycling (`--max-requests`, `--max-requests-jitter`) in `scripts/dyno/web.sh`, wrapped by PgBouncer (`bin/start-pgbouncer`) and New Relic.
 - **PgBouncer transaction pooling**: `DISABLE_SERVER_SIDE_CURSORS = True` in `breathecode/settings.py`.
+- **Postgres access patterns**:
+  - `dj_database_url` with `conn_max_age=600` on psycopg 3 (`psycopg[binary,pool]`), behind PgBouncer in transaction mode.
+  - ORM-first; query shaping lives in the ORM (§3).
+  - Raw `connection.cursor()` is reserved for bulk GC commands (`marketing_garbage_collect`, `assignments_garbage_collect`, `clear_task_manager_queue`, `clear_learnpack_telemetry_queue`), data migrations (`admissions` 0014, `payments` 0021) and `load_dev_fixtures`.
+  - One Postgres-only ORM escape hatch: `.extra()` with `metrics->>'total_issued'` in `breathecode/certificate/views.py`.
 - **Adaptive middleware** (`breathecode/middlewares.py`): `@sync_and_async_middleware` powers `CompressResponseMiddleware` (negotiates `zstd` / `br` / `deflate` / `gzip`) and `detect_pagination_issues_middleware` (records unpaginated GETs into `monitoring.NoPagination`).
-- **Empirical selection**: Local `wrk` benches under `benchmarks/django-workers/` and `benchmarks/http/` showed Uvicorn + `aiohttp` beating Gevent/Hypercorn/HTTPX for long upstream waits without event-loop starvation. Conclusions: [django-workers study](infrastructure/studies/django-workers.md), [http-clients study](infrastructure/studies/http-clients.md), [journal](infrastructure/journal.md).
+- **Empirical selection**: Local `wrk` benches under `benchmarks/django-workers/` and `benchmarks/http/` showed Uvicorn + `aiohttp` beating Gevent/Hypercorn/HTTPX for long upstream waits without event-loop starvation. Conclusions: [django-workers study](../docs/infrastructure/studies/django-workers.md), [http-clients study](../docs/infrastructure/studies/http-clients.md), [journal](../docs/infrastructure/journal.md).
 
 ### Trade-offs
 
@@ -46,12 +52,13 @@ A sync Django/WSGI stack starved under slow upstream I/O (CRM, Meet, Stripe) and
 |--------|------|
 | Few Uvicorn workers + high connections | Lower RAM; needs careful blocking-call discipline |
 | PgBouncer transaction mode | No server-side cursors; some ORM patterns forbidden |
+| `conn_max_age=600` behind transaction pooling | Persistent Django connections to PgBouncer, not to Postgres; session state (SET, advisory locks, temp tables) must not be relied on |
 | ADRF dual sync/async views | Every method on an async view class must be async-compatible |
 
 ### Code references
 
 - `scripts/dyno/web.sh`, `breathecode/asgi.py`, `breathecode/middlewares.py`
-- Studies: [`docs/infrastructure/studies/`](infrastructure/studies/django-workers.md)
+- Studies: [`docs/infrastructure/studies/`](../docs/infrastructure/studies/django-workers.md)
 
 ---
 
@@ -140,17 +147,19 @@ Eventual consistency: callers must not assume side effects finished. Debugging r
 
 ### Code references
 
-- `breathecode/payments/signals.py`, `breathecode/payments/receivers.py`, [signals quickstart](signals/quickstart.md)
+- `breathecode/payments/signals.py`, `breathecode/payments/receivers.py`, [signals quickstart](../docs/signals/quickstart.md)
 
 ---
 
-## 5. BigQuery & sharded high-throughput telemetry
+## 5. BigQuery: telemetry ingest, analytics reads & schema evolution
 
 ### Problem
 
-Per-event BigQuery inserts from web/worker processes would melt quotas and amplify schema drift.
+Per-event BigQuery inserts from web/worker processes would melt quotas and amplify schema drift. At the same time, staff dashboards and commission/churn calculations need to read that telemetry with strict tenant isolation.
 
 ### Design
+
+#### Write path
 
 ```mermaid
 flowchart LR
@@ -163,10 +172,36 @@ flowchart LR
 - Buffer in Redis with zstd; flush via Celery `@limit_per_dyno(2)` (`breathecode/activity/tasks.py`).
 - Partitioned table model + `BigQuerySet` DSL; recursive nested `STRUCT` schema merge in `breathecode/services/google_cloud/big_query.py`.
 - Sampling-window dedupe and Redis backup keys for durability across retries.
+- `upload_activities` computes `schema_difference` → `merge_schema` → `update_schema`, then `bulk_insert`. `add_activity` infers `meta` field types (`int` → `INT64`, ISO strings → `TIMESTAMP`, ...).
+
+#### Read paths
+
+| Caller | Location | Query style |
+|--------|----------|-------------|
+| Activity APIs (`V2MeActivityView`, `V2AcademyActivityView`, `V3AcademyActivityView`) | `breathecode/activity/views.py` | Hand-written SQL; every value bound via `ScalarQueryParameter` |
+| Activity report (`/v2/activity/report`) | `V2AcademyActivityReportView` → `BigQuerySet` | Query builder; see rules below |
+| Usage commissions | `breathecode/commission/actions.py` | f-string SQL over trusted internal values only (constants, int ids, datetimes) |
+| Churn report | `breathecode/monitoring/reports/churn/actions.py` | Batched CTEs (`UNNEST(@user_ids)`, `SAFE_DIVIDE`) |
+
+#### Maintenance path
+
+- `update_nps_answered_academy` backfills `meta.academy` with parameterized `UPDATE`s that rebuild the `meta` STRUCT from the live table schema.
+
+#### `BigQuerySet` rules
+
+- Values are always bound parameters (`@x__<column>`); a column filtered twice (e.g. `__gte` + `__lte`) gets a suffixed name (`@x__timestamp_2`).
+- Identifiers (`select`, `group_by`, `order_by`, filter keys, aggregation attributes) must match `IDENTIFIER_PATTERN` (plain or dotted names); `limit` must be a positive int. Invalid input raises `ValueError` before any query is sent; the report view turns it into a translated 400.
+- `scope_academy()` appends `(meta.academy = @scope_academy OR meta.academy IS NULL)`. The report endpoint always applies it, matching `V3AcademyActivityView` semantics (own academy plus academy-less rows such as user-level activity).
+- Golden tests (`breathecode/services/google_cloud/tests/tests_big_query_set_golden.py`) freeze the exact SQL and params for the queries real clients send.
 
 ### Trade-offs
 
-Micro-batching adds latency before analytics visibility. Schema evolution is automatic but can grow wide STRUCTs if producers are sloppy.
+| Choice | Cost |
+|--------|------|
+| Micro-batching | Latency before analytics visibility |
+| Automatic schema evolution | Can grow wide STRUCTs if producers are sloppy |
+| Academy-less rows visible to every academy | Needed so user-level activity shows on student pages; such rows must not carry academy-private data |
+| **Known debt:** BigQuery reads in sync DRF views | Each call blocks a Uvicorn worker, which conflicts with the async-for-BigQuery rule. Planned fix: ADRF async views with the client call offloaded to a thread |
 
 ---
 
@@ -237,7 +272,7 @@ flowchart LR
 - Delivery: `HookManagerClass` (`breathecode/notify/utils/hook_manager.py`) → `async_deliver_hook` (410 deletes hook; obfuscated samples)
 - Subscribe: `/v1/notify/hook/event`, `hook/me/subscribe`, `hook/academy/subscribe`
 
-Operator guide: [HOOKS_MANAGEMENT.md](agent-docs/HOOKS_MANAGEMENT.md).
+Operator guide: [HOOKS_MANAGEMENT.md](../docs/agent-docs/HOOKS_MANAGEMENT.md).
 
 ### 7c. HTTP streaming & chunked uploads
 
@@ -399,7 +434,7 @@ Payment delivery, seat topology, surveys, and LLM entitlements can drift after p
 - **TaskManager**: `celery-task-manager` plugin; `check_task_status` (`breathecode/monitoring/management/commands/check_task_status.py`), `clear_task_manager_queue` (`breathecode/monitoring/management/commands/clear_task_manager_queue.py`).
 - Celery tuning: `task_acks_late`, `task_reject_on_worker_lost`, `--prefetch-multiplier=1`, multi-tier `TaskPriority` (`breathecode/celery.py`, `scripts/dyno/celeryworker.sh`).
 
-Deep dive: [supervisor.md](advanced/supervisor.md), [workers.md](workers.md), [check_task_status](troubleshooting/check_task_status.md). Financial locks and `@consume` leases: [§16](#rate-limiting-locks-tokens).
+Deep dive: [supervisor.md](../docs/advanced/supervisor.md), [workers.md](../docs/workers.md), [check_task_status](../docs/troubleshooting/check_task_status.md). Financial locks and `@consume` leases: [§16](#rate-limiting-locks-tokens).
 
 ### Trade-offs
 
@@ -425,7 +460,7 @@ Need APM, log shipping, queue visibility, and first-party synthetic checks witho
 | Pipeline hooks | Caxton | `/v1/monitoring/caxton/webhook` |
 | Feature flags | Capy Core | LaunchDarkly client present but inactive |
 
-See [apps/monitoring](apps/monitoring/introduction.md).
+See [apps/monitoring](../docs/apps/monitoring/introduction.md).
 
 ### Trade-offs
 
@@ -441,10 +476,10 @@ Need to find slow endpoints and worker regressions before production, and catch 
 
 ### Design
 
-- **`wrk` benches** (no Locust): `benchmarks/http/`, `benchmarks/django-workers/` → studies under [`docs/infrastructure/studies/`](infrastructure/studies/django-workers.md).
+- **`wrk` benches** (no Locust): `benchmarks/http/`, `benchmarks/django-workers/` → studies under [`docs/infrastructure/studies/`](../docs/infrastructure/studies/django-workers.md).
 - **pytest `--durations=1`**: every parallel/CI wrapper surfaces slowest tests (`scripts/parallel_test.py`, `parallel_coverage_ci.py` (`scripts/parallel_coverage_ci.py`)).
 - **Pagination detector**: middleware → `monitoring.NoPagination` admin.
-- **SQL Explorer**: `/explorer/` with `EXPLORER_SQL_BLACKLIST` for interactive localhost query inspection.
+- **SQL Explorer**: `/explorer/` with `EXPLORER_SQL_BLACKLIST`; staff-gated and mounted in every environment (`breathecode/urls.py`), not only localhost.
 - Production SQL timing: New Relic APM (no dedicated in-repo slow-SQL scripts).
 
 ### Trade-offs
@@ -493,9 +528,9 @@ flowchart TB
 
 #### Mocks
 
-Shared `breathecode/tests/mocks/` (requests, celery, GCS, Eventbrite, Luma, Mailgun, Slack, …) plus app-local packs. Modern style: `monkeypatch` + staging `http` fixture. No freezegun/responses/respx.
+Shared `breathecode/tests/mocks/` (requests, celery, GCS, Eventbrite, Luma, Mailgun, Slack, …) plus app-local packs. BigQuery is mocked by patching `BigQuery.client` and asserting the exact SQL and bound parameters; with `ENV=test` the client targets a local emulator endpoint instead of GCP. Modern style: `monkeypatch` + staging `http` fixture. No freezegun/responses/respx.
 
-How-to: [running-tests.md](testing/running-tests.md), [mocks](testing/mocks/using-mocks.md).
+How-to: [running-tests.md](../docs/testing/running-tests.md), [mocks](../docs/testing/mocks/using-mocks.md).
 
 ### Trade-offs
 
@@ -580,14 +615,14 @@ Default API auth: `ExpiringTokenAuthentication` (`breathecode/authenticate/authe
 
 Mint via temporal/academy token views; academy create signal auto-mints academy token; `revoke_user_sessions` for login/temporal/short. Main API is **not** user-JWT login — JWTs are for Linked Services and niche cases (e.g. LiveKit join).
 
-Docs: [authentication-class](security/authentication-class.md).
+Docs: [authentication-class](../docs/security/authentication-class.md).
 
 ### 16d. Authorization & multi-tenant scopes
 
 - `@capable_of` / async variants: academy from URL / `Academy` header / query → `ProfileAcademy` + role capabilities (`capable_of.py` (`breathecode/utils/decorators/capable_of.py`)).
 - `@has_permission` for Django-permission endpoints.
 - Linked Services: JWT HS256/HS512/EdDSA + `@scope([...])`; `App` / `FirstPartyCredentials` / agreements / first-party webhooks.
-- Flow: authenticate → `@capable_of` → view. Capability catalog: [capabilities.md](security/capabilities.md), [schema-link](security/schema-link.md).
+- Flow: authenticate → `@capable_of` → view. Capability catalog: [capabilities.md](../docs/security/capabilities.md), [schema-link](../docs/security/schema-link.md).
 
 ### 16e. Webhook verification, redirects & PII
 

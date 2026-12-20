@@ -26,7 +26,7 @@ theme:
 nav:
     - "index.md"
     - "4geeks-libraries.md"
-    - "ENGINEERING.md"
+    - Engineering: "https://github.com/breatheco-de/apiv2/blob/main/memory-bank/engineering.md"
     - Getting started:
           # which version of python install
           - Set up:
@@ -107,7 +107,7 @@ nav:
     - Workflows:
           - "workflows/file-uploading.md"
     - Infrastructure:
-          - "ENGINEERING.md"
+          - Engineering: "https://github.com/breatheco-de/apiv2/blob/main/memory-bank/engineering.md"
           - "infrastructure/journal.md"
           - "infrastructure/web.md"
           - "infrastructure/infra-env.md"

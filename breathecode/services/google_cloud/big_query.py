@@ -1,5 +1,6 @@
 import datetime
 import os
+import re
 from typing import Any, Optional
 
 from django.db.models import Avg, Count, Sum
@@ -15,6 +16,16 @@ client = None
 engine = None
 
 __all__ = ["BigQuery"]
+
+# Column names are interpolated into the SQL text, so only plain or dotted identifiers are allowed.
+IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")
+
+
+def validate_identifier(name: Any) -> str:
+    if not isinstance(name, str) or not IDENTIFIER_PATTERN.match(name):
+        raise ValueError(f"Invalid identifier: {name!r}")
+
+    return name
 
 
 def is_test_env():
@@ -80,6 +91,7 @@ class BigQuerySet:
         self.client = client
         self.dataset = dataset
         self.project_id = project_id
+        self.academy_scope = None
         self._table_ref = None
 
     def _get_table(self) -> Table:
@@ -124,15 +136,29 @@ class BigQuerySet:
         self.query.update(kwargs)
 
     def limit_by(self, name: int) -> "BigQuerySet":
-        self.limit = name
+        limit = int(name)
+        if limit < 1:
+            raise ValueError(f"Invalid limit: {name!r}")
+
+        self.limit = limit
         return self
 
+    def _identifiers(self, names: tuple[str, ...]) -> Optional[tuple[str, ...]]:
+        names = tuple(validate_identifier(x) for x in names if x != "")
+        return names or None
+
     def order_by(self, *name: str) -> "BigQuerySet":
-        self.order = name
+        self.order = self._identifiers(name)
         return self
 
     def group_by(self, *name: str) -> "BigQuerySet":
-        self.group = name
+        self.group = self._identifiers(name)
+        return self
+
+    def scope_academy(self, academy_id: int) -> "BigQuerySet":
+        """Restrict rows to one academy plus the rows that do not belong to any academy."""
+
+        self.academy_scope = int(academy_id)
         return self
 
     def aggregate(self, *args: Any) -> RowIterator:
@@ -174,7 +200,24 @@ class BigQuerySet:
         if key[-5:] == ".like":
             key = key[:-5]
             operand = "LIKE"
+
+        validate_identifier(key)
         return key, operand, "x__" + key.replace(".", "__")
+
+    def _filters(self) -> list[tuple[str, str, str, Any]]:
+        """Parsed filters; repeated columns (e.g. a __gte/__lte range) get suffixed parameter names."""
+
+        res = []
+        seen = {}
+        for raw_key, val in self.query.items():
+            key, operand, var_name = self.attribute_parser(raw_key)
+            seen[var_name] = seen.get(var_name, 0) + 1
+            if seen[var_name] > 1:
+                var_name = f"{var_name}_{seen[var_name]}"
+
+            res.append((key, operand, var_name, val))
+
+        return res
 
     def get_type(self, elem: Any) -> None:
         if isinstance(elem, int):
@@ -189,15 +232,17 @@ class BigQuerySet:
             return "DATETIME"
 
     def get_params(self) -> tuple[list[Any], dict[str, Any]]:
-        if not self.query:
+        if not self.query and self.academy_scope is None:
             return [], {}
         params = []
         kwparams = {}
         query_params = []
 
-        for key, val in self.query.items():
-            key, operand, var_name = self.attribute_parser(key)
+        for _, _, var_name, val in self._filters():
             query_params.append(bigquery.ScalarQueryParameter(var_name, self.get_type(val), val))
+
+        if self.academy_scope is not None:
+            query_params.append(bigquery.ScalarQueryParameter("scope_academy", "INT64", self.academy_scope))
 
         job_config = bigquery.QueryJobConfig(query_parameters=query_params)
         kwparams["job_config"] = job_config
@@ -205,7 +250,7 @@ class BigQuerySet:
         return params, kwparams
 
     def select(self, *names: str) -> "BigQuerySet":
-        self.fields = names
+        self.fields = self._identifiers(names)
         return self
 
     def aggregation_parser(self, agg: Any) -> tuple[str, str]:
@@ -223,6 +268,10 @@ class BigQuerySet:
             operation = "AVG"
             attribute = agg._constructor_args[0][0]
 
+        if operation is None:
+            raise ValueError(f"Unsupported aggregation: {agg!r}")
+
+        validate_identifier(attribute)
         return operation, attribute
 
     def sql(self, aggs=None) -> str:
@@ -243,12 +292,15 @@ class BigQuerySet:
         else:
             query = f"""SELECT * FROM `{self.project_id}.{self.dataset}.{self.table}` """
 
-        if self.query:
-            query += "WHERE "
-            for key, _ in self.query.items():
-                key, operand, var_name = self.attribute_parser(key)
-                query += f"{key} {operand} @{var_name} AND "
-            query = query[:-5]
+        conditions = []
+        for key, operand, var_name, _ in self._filters():
+            conditions.append(f"{key} {operand} @{var_name}")
+
+        if self.academy_scope is not None:
+            conditions.append("(meta.academy = @scope_academy OR meta.academy IS NULL)")
+
+        if conditions:
+            query += "WHERE " + " AND ".join(conditions)
 
         if self.group:
             group_by = ", ".join(self.group)
