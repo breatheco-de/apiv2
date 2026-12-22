@@ -136,10 +136,31 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(json["id"], offer_model.plan_offer.id)
         self.assertEqual(json["show_modal"], True)
+        self.assertEqual(json["filters"], {})
         self.assertEqual(len(json["translations"]), 1)
         self.assertEqual(json["translations"][0]["lang"], "en")
         self.assertEqual(json["original_plan"]["id"], model.plan[0].id)
         self.assertEqual(json["suggested_plan"]["id"], model.plan[1].id)
+
+    def test_get__does_not_apply_audience_filters(self):
+        model = self._create_owned_plans(capability="read_subscription")
+        plan_offer = {
+            "original_plan_id": model.plan[0].id,
+            "suggested_plan_id": model.plan[1].id,
+            "show_modal": True,
+            "expires_at": None,
+            "filters": {"countries": {"in": ["es"]}},
+        }
+        self.bc.database.create(plan_offer=plan_offer, plan_offer_translation=1)
+
+        self.client.force_authenticate(model.user)
+        url = reverse_lazy("payments:academy_planoffer")
+        response = self.client.get(url, headers={"academy": 1})
+        json = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(json), 1)
+        self.assertEqual(json[0]["filters"], {"countries": {"in": ["es"]}})
 
     def test_post__no_capability(self):
         model = self._create_owned_plans(capability="read_subscription")
@@ -189,10 +210,11 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(json["show_modal"], True)
+        self.assertEqual(json["filters"], {})
         self.assertEqual(len(json["translations"]), 2)
         mock_clear.assert_called_once()
-        self.assertEqual(self.bc.database.list_of("payments.PlanOffer"), 1)
-        self.assertEqual(self.bc.database.list_of("payments.PlanOfferTranslation"), 2)
+        self.assertEqual(len(self.bc.database.list_of("payments.PlanOffer")), 1)
+        self.assertEqual(len(self.bc.database.list_of("payments.PlanOfferTranslation")), 2)
 
     def test_post__foreign_original_plan(self):
         model = self._create_owned_plans()
@@ -218,7 +240,8 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
         response = self.client.post(url, data, format="json", headers={"academy": 1})
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_post__duplicate_active_offer(self):
+    @patch("breathecode.payments.views.PlanOfferCache.clear")
+    def test_post__second_active_offer_for_same_original_plan(self, mock_clear):
         model = self._create_owned_plans()
         plan_offer = {
             "original_plan_id": model.plan[0].id,
@@ -233,6 +256,32 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
         data = {
             "original_plan": model.plan[0].slug,
             "suggested_plan": model.plan[1].slug,
+            "filters": {"countries": {"in": ["es"]}},
+            "translations": [
+                {
+                    "lang": "en",
+                    "title": "Upgrade",
+                    "description": "Get premium",
+                    "short_description": "Premium",
+                }
+            ],
+        }
+        response = self.client.post(url, data, format="json", headers={"academy": 1})
+        json = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(json["filters"], {"countries": {"in": ["es"]}})
+        mock_clear.assert_called_once()
+        self.assertEqual(len(self.bc.database.list_of("payments.PlanOffer")), 2)
+
+    def test_post__invalid_filters(self):
+        model = self._create_owned_plans()
+        self.client.force_authenticate(model.user)
+        url = reverse_lazy("payments:academy_planoffer")
+        data = {
+            "original_plan": model.plan[0].slug,
+            "suggested_plan": model.plan[1].slug,
+            "filters": {"countries": {"in": ["ESP"]}},
             "translations": [
                 {
                     "lang": "en",
@@ -244,7 +293,31 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
         }
         response = self.client.post(url, data, format="json", headers={"academy": 1})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.json()["slug"], "active-plan-offer-exists")
+        self.assertEqual(response.json()["detail"], "invalid-plan-offer-country")
+
+    @patch("breathecode.payments.views.PlanOfferCache.clear")
+    def test_put__updates_filters(self, mock_clear):
+        model = self._create_owned_plans()
+        plan_offer = {
+            "original_plan_id": model.plan[0].id,
+            "suggested_plan_id": model.plan[1].id,
+            "show_modal": False,
+            "expires_at": None,
+        }
+        offer_model = self.bc.database.create(plan_offer=plan_offer, plan_offer_translation=1)
+
+        self.client.force_authenticate(model.user)
+        url = reverse_lazy("payments:academy_planoffer_id", kwargs={"plan_offer_id": offer_model.plan_offer.id})
+        data = {"filters": {"cohorts": {"not_in": ["legacy-cohort"]}}}
+        response = self.client.put(url, data, format="json", headers={"academy": 1})
+        json = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(json["filters"], {"cohorts": {"not_in": ["legacy-cohort"]}})
+        mock_clear.assert_called_once()
+
+        offer_model.plan_offer.refresh_from_db()
+        self.assertEqual(offer_model.plan_offer.filters, {"cohorts": {"not_in": ["legacy-cohort"]}})
 
     @patch("breathecode.payments.views.PlanOfferCache.clear")
     def test_put__updates_offer_and_upserts_translation(self, mock_clear):

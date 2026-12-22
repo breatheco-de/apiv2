@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 import breathecode.activity.tasks as tasks_activity
-from breathecode.admissions.models import Academy, Cohort
+from breathecode.admissions.models import Academy, Cohort, CohortUser
 from breathecode.authenticate.actions import get_academy_from_body, get_user_language, get_user_settings
 from breathecode.commission.tasks import register_referral_from_invoice
 from breathecode.events.models import EventType
@@ -46,6 +46,7 @@ from breathecode.payments.actions import (
     get_discounted_price,
     get_plan_financing_option,
     max_coupons_allowed,
+    plan_offer_matches_filters,
     process_refund,
     process_refund_record_external,
     validate_payment_method_for_checkout,
@@ -4336,7 +4337,7 @@ class AppCancelConsumptionView(CancelConsumptionView):
 
 class PlanOfferView(APIView):
     permission_classes = [AllowAny]
-    extensions = APIViewExtensions(cache=PlanOfferCache, sort="-id", paginate=True)
+    extensions = APIViewExtensions(cache=PlanOfferCache, cache_per_user=True, sort="-id", paginate=True)
 
     def get_lookup(self, key, value):
         args = ()
@@ -4390,11 +4391,25 @@ class PlanOfferView(APIView):
         if like := request.GET.get("like"):
             items = self.filter_by_original_plan_like(items, like)
 
-        items = items.distinct()
+        country_code = request.GET.get("country_code")
+        cohort_slugs = []
+        if request.user and request.user.is_authenticated:
+            cohort_slugs = list(
+                CohortUser.objects.filter(user=request.user).values_list("cohort__slug", flat=True)
+            )
+        matching_ids = [
+            offer.id
+            for offer in items.distinct()
+            if plan_offer_matches_filters(
+                offer,
+                country_code=country_code or "",
+                cohort_slugs=cohort_slugs,
+            )
+        ]
+        items = PlanOffer.objects.filter(id__in=matching_ids)
         items = handler.queryset(items)
         items = items.annotate(lang=Value(lang, output_field=CharField()))
 
-        country_code = request.GET.get("country_code")
         serializer = GetPlanOfferSerializer(items, many=True, context={"country_code": country_code})
 
         return handler.response(serializer.data)
