@@ -20,6 +20,7 @@ from django.core.exceptions import ValidationError
 from django.core.handlers.wsgi import WSGIRequest
 from django.db import transaction
 from django.db.models import F, Q, QuerySet, Sum
+
 from django.http import HttpRequest
 from django.utils import timezone
 from django_redis import get_redis_connection
@@ -76,10 +77,12 @@ from .models import (
     Invoice,
     MentorshipServiceSet,
     PaymentMethod,
+    PLAN_OFFER_FILTER_OPERATORS,
     Plan,
     PlanFinancing,
     PlanFinancingSeat,
     PlanFinancingTeam,
+    PlanOffer,
     PlanServiceItem,
     ProofOfPayment,
     Service,
@@ -4951,6 +4954,80 @@ def apply_pricing_ratio(
         return price * ratio, ratio, None
 
     return price, None, None
+
+
+def get_plan_offer_operator_values(
+    spec: Optional[dict],
+    operators: set[str] = PLAN_OFFER_FILTER_OPERATORS,
+) -> dict[str, list[str]]:
+    result = {operator: [] for operator in operators}
+    if not isinstance(spec, dict):
+        return result
+
+    for operator in operators:
+        values = spec.get(operator) or []
+        if isinstance(values, list):
+            result[operator] = [value for value in values if isinstance(value, str)]
+
+    return result
+
+
+def plan_offer_matches_filters(
+    offer: PlanOffer,
+    country_code: Optional[str] = None,
+    cohort_slugs: Optional[Iterable[str]] = None,
+) -> bool:
+    """
+    Return whether a plan offer applies for the given country and cohort memberships.
+
+    Empty filters always match. Countries and cohorts filters are combined with AND.
+    A dimension is evaluated only when it is provided: ``country_code is None`` skips
+    countries, and ``cohort_slugs is None`` skips cohorts. An empty country still fails
+    a countries filter. An empty cohort list means the user belongs to no cohorts.
+    """
+    filters = offer.filters or {}
+    if not isinstance(filters, dict) or not filters:
+        return True
+
+    if country_code is not None:
+        country_filter = get_plan_offer_operator_values(filters.get("countries"))
+        if country_filter["in"] or country_filter["not_in"]:
+            normalized_country = country_code.strip().lower()
+            if not normalized_country:
+                return False
+
+            included = [value.lower() for value in country_filter["in"]]
+            excluded = [value.lower() for value in country_filter["not_in"]]
+            if included and normalized_country not in included:
+                return False
+            if excluded and normalized_country in excluded:
+                return False
+
+    if cohort_slugs is not None:
+        cohort_filter = get_plan_offer_operator_values(filters.get("cohorts"))
+        if cohort_filter["in"] or cohort_filter["not_in"]:
+            user_cohorts = {slug for slug in cohort_slugs if slug}
+            included = set(cohort_filter["in"])
+            excluded = set(cohort_filter["not_in"])
+            if included and not any(slug in included for slug in user_cohorts):
+                return False
+            if excluded and any(slug in excluded for slug in user_cohorts):
+                return False
+
+    return True
+
+
+def user_has_matching_plan_offers(plan: Plan, user: User) -> bool:
+    """
+    Return whether the user has at least one active plan offer for this original plan.
+
+    Expired offers are ignored. Cohort filters use the user's memberships. Country
+    filters are skipped here; the pricing page applies them with the current country.
+    """
+    utc_now = timezone.now()
+    offers = PlanOffer.objects.filter(original_plan=plan).filter(Q(expires_at=None) | Q(expires_at__gt=utc_now))
+    cohort_slugs = list(CohortUser.objects.filter(user=user).values_list("cohort__slug", flat=True))
+    return any(plan_offer_matches_filters(offer, cohort_slugs=cohort_slugs) for offer in offers)
 
 
 def create_seller_reward_coupons(coupons: list[Coupon], original_price: float, buyer_user: User) -> None:

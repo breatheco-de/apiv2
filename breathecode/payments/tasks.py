@@ -45,7 +45,6 @@ from .models import (
     PlanFinancing,
     PlanFinancingSeat,
     PlanFinancingTeam,
-    PlanOffer,
     PlanServiceItem,
     PlanServiceItemHandler,
     ProofOfPayment,
@@ -613,8 +612,8 @@ def charge_subscription(self, subscription_id: int, **_: Any):
         plan = subscription.plans.first()
         link = None
 
-        if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-            link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+        if plan and actions.user_has_matching_plan_offers(plan, subscription.user):
+            link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
         elif plan is None:
             raise AbortTask(f"Deprecated subscription with id {subscription.id} has no plan")
@@ -1454,8 +1453,8 @@ def charge_plan_financing(self, plan_financing_id: int, **_: Any):
                     plan = plan_financing.plans.first()
                     link = None
 
-                    if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-                        link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+                    if plan and actions.user_has_matching_plan_offers(plan, plan_financing.user):
+                        link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
                     subject = translation(
                         settings.lang,
@@ -1512,8 +1511,8 @@ def charge_plan_financing(self, plan_financing_id: int, **_: Any):
                 plan = plan_financing.plans.first()
                 link = None
 
-                if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-                    link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+                if plan and actions.user_has_matching_plan_offers(plan, plan_financing.user):
+                    link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
                 subject = translation(
                     settings.lang,

@@ -75,8 +75,10 @@ Load `bc-marketing-create-or-clone-course` with `plan_slug` from Phase 4.
 ### Path B — Configure upgrade / upsell offer
 
 1. `GET /v1/payments/academy/plan` — pick `original_plan` (academy-owned) and `suggested_plan`.
-2. `POST /v1/payments/academy/planoffer` with both plans and `translations[]` (at least one).
-3. Verify: `GET /v1/payments/planoffer?original_plan={slug}` (public, no auth).
+2. `POST /v1/payments/academy/planoffer` with both plans, `translations[]` (at least one), and optional `filters`.
+3. Repeat step 2 to add more active offers for the same `original_plan` when audiences differ.
+4. Verify staff list: `GET /v1/payments/academy/planoffer?original_plan={slug}` (returns every offer, including filtered ones).
+5. Verify public catalog: `GET /v1/payments/planoffer?original_plan={slug}&country_code={cc}` (returns only offers that apply).
 
 ### Path C — Retire or discontinue
 
@@ -275,6 +277,10 @@ Use `country_code` to verify regional pricing adjustments on GET.
   "suggested_plan": "premium-bootcamp",
   "show_modal": true,
   "expires_at": null,
+  "filters": {
+    "countries": { "in": ["es"], "not_in": [] },
+    "cohorts": { "in": ["full-stack-es-2026"], "not_in": ["legacy-cohort"] }
+  },
   "translations": [
     {
       "lang": "en",
@@ -292,19 +298,23 @@ Use `country_code` to verify regional pricing adjustments on GET.
 }
 ```
 
-**Response `201`:** includes `id`, nested `original_plan`, `suggested_plan`, and `translations[]`.
+**Response `201`:** includes `id`, nested `original_plan`, `suggested_plan`, `filters`, and `translations[]`.
 
 - `original_plan` must be owned by the academy.
 - `suggested_plan` may be academy-owned or global (`owner=null`).
-- Only one **active** offer per `original_plan` (slug `active-plan-offer-exists` on conflict).
+- Several **active** offers may share the same `original_plan`. Use `filters` to target countries and/or cohorts.
+- `filters` defaults to `{}` (no audience restriction). Allowed keys: `countries`, `cohorts`. Each may include `in` and/or `not_in` string lists.
+- Country codes in `filters` must be lowercase 2-letter codes. Cohort values must be non-empty slugs.
+- Invalid `filters` return `400`. The detail slug names the reason: `invalid-plan-offer-filters`, `invalid-plan-offer-filter-keys`, `invalid-plan-offer-filter-value`, `invalid-plan-offer-filter-operators`, `invalid-plan-offer-filter-list`, `invalid-plan-offer-country`, or `invalid-plan-offer-cohort`. The message is translated (`en` / `es`).
 
 ### List / update / delete plan offers (staff)
 
 - **GET** `/v1/payments/academy/planoffer` (paginated; filters `original_plan`, `suggested_plan`, `like`)
 - **GET** `/v1/payments/academy/planoffer/{id}`
-- **PUT** `/v1/payments/academy/planoffer/{id}` — upserts `translations` by `lang`
+- **PUT** `/v1/payments/academy/planoffer/{id}` — upserts `translations` by `lang`; send `filters` to replace audience rules
 - **DELETE** `/v1/payments/academy/planoffer/{id}`
 - **Permissions:** `read_subscription` (GET), `crud_subscription` (write)
+- Academy GET returns every offer for the academy, including offers whose `filters` would hide them from a learner.
 
 **List filters:**
 
@@ -317,8 +327,17 @@ Use `country_code` to verify regional pricing adjustments on GET.
 ### Verify public catalog
 
 - **GET** `/v1/payments/plan/{slug}?country_code=ES` — no auth
-- **GET** `/v1/payments/planoffer?original_plan={slug}` — no auth
-- **GET** `/v1/payments/planoffer?like=bootcamp` — no auth; partial match on original plan slug/title
+- **GET** `/v1/payments/planoffer?original_plan={slug}&country_code={cc}` — public; optional auth token
+- **GET** `/v1/payments/planoffer?like=bootcamp` — public; partial match on original plan slug/title
+
+Public `GET /planoffer` returns only active, non-expired offers whose `filters` match the request:
+
+- Send `country_code` when available. If an offer has a `countries` filter and `country_code` is missing, that offer is omitted.
+- `countries.in` requires the request country to be in the list; `countries.not_in` excludes listed countries.
+- If the request includes a learner token, `cohorts` filters use that user's cohort memberships. `cohorts.in` requires membership in at least one listed cohort; `cohorts.not_in` excludes members of listed cohorts.
+- Anonymous callers belong to no cohort: `cohorts.in` hides the offer; `cohorts.not_in` still returns it.
+- `countries` and `cohorts` filters combine with AND. An offer with `filters: {}` is the fallback when no country is sent or no country-specific offer matches.
+- Response items include `filters`.
 
 ## Edge Cases
 
@@ -326,7 +345,10 @@ Use `country_code` to verify regional pricing adjustments on GET.
 - **Cohort add fails:** cohorts must belong to the same academy; use `id`/`slug` query params on PUT, not JSON body.
 - **Plan validation on renewable vs financing:** do not set `time_of_life` on priced renewable subscriptions; financing plans need `time_of_life`.
 - **DISCONTINUED plan:** `discontinued_reason` is required (slug `discontinued-reason-required`).
-- **Duplicate plan offer:** only one active offer per original plan — update existing offer or expire/delete before creating another.
+- **Multiple plan offers:** several active offers may share the same original plan. Create another offer with different `suggested_plan` or `filters` instead of replacing the existing one.
+- **Learner upgrade links:** when a learner has matching offers, catalog emails and consumable HTML buttons send them to `/pricing?plan={original_plan}` so the app can list every matching suggested plan. Those links skip country filters and apply cohort membership only. Public `GET /planoffer?original_plan={slug}&country_code={cc}` is the source of the offers shown on pricing, including country filters.
+- **Public offer missing:** check `expires_at`, `country_code`, and `cohorts` filters. Staff `GET /academy/planoffer` still lists the offer.
+- **Invalid offer filters:** `400` with a reason slug (`invalid-plan-offer-country`, `invalid-plan-offer-cohort`, and the other `invalid-plan-offer-filter-*` slugs). Use only `countries`/`cohorts` with `in`/`not_in`, lowercase 2-letter country codes, and non-empty cohort slugs. Send `Accept-Language` to get the message in English or Spanish.
 - **Foreign original plan on offer:** returns `403` slug `plan-not-belonging-to-academy`.
 - **Empty translations on POST offer:** returns `400` slug `translations-required`.
 
@@ -338,7 +360,7 @@ Use `country_code` to verify regional pricing adjustments on GET.
 4. Financing options created and attached (if bootcamp installments).
 5. Plan created in `DRAFT`, then `ACTIVE`.
 6. Country pricing verified with `?country_code=` on staff and public GET.
-7. Plan offer created (Path B) and verified on public `GET /planoffer` (if upsell configured).
+7. Plan offer(s) created (Path B), listed on academy GET, and verified on public `GET /planoffer` with `country_code` when `countries` filters are used.
 8. Marketing course linked via `bc-marketing-create-or-clone-course` (Path A Phase 7).
 
 ## Next steps
