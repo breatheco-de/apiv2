@@ -8438,6 +8438,7 @@ def resolve_plan_for_academy(
     *,
     require_academy_owned: bool = False,
     allow_global: bool = True,
+    allow_other_academy: bool = False,
 ) -> "Plan":
     from breathecode.payments.models import Plan
 
@@ -8483,7 +8484,7 @@ def resolve_plan_for_academy(
                 ),
                 code=403,
             )
-    elif plan.owner_id is not None and plan.owner_id != academy_id:
+    elif not allow_other_academy and plan.owner_id is not None and plan.owner_id != academy_id:
         raise ValidationException(
             translation(
                 lang,

@@ -679,7 +679,15 @@ class PlanOfferSerializer(serializers.Serializer):
     translations = PlanOfferTranslationSerializer(many=True, required=False)
     filters = serializers.JSONField(required=False)
 
-    def _resolve_plan_field(self, field_name: str, attrs: dict, *, require_academy_owned: bool, allow_global: bool):
+    def _resolve_plan_field(
+        self,
+        field_name: str,
+        attrs: dict,
+        *,
+        require_academy_owned: bool,
+        allow_global: bool,
+        allow_other_academy: bool = False,
+    ):
         if field_name not in self.initial_data:
             return
 
@@ -696,6 +704,7 @@ class PlanOfferSerializer(serializers.Serializer):
             lang,
             require_academy_owned=require_academy_owned,
             allow_global=allow_global,
+            allow_other_academy=allow_other_academy,
         )
 
     def validate(self, attrs):
@@ -712,7 +721,13 @@ class PlanOfferSerializer(serializers.Serializer):
         elif "original_plan" in self.initial_data:
             self._resolve_plan_field("original_plan", attrs, require_academy_owned=True, allow_global=False)
 
-        self._resolve_plan_field("suggested_plan", attrs, require_academy_owned=False, allow_global=True)
+        self._resolve_plan_field(
+            "suggested_plan",
+            attrs,
+            require_academy_owned=False,
+            allow_global=True,
+            allow_other_academy=True,
+        )
 
         translations = attrs.get("translations")
         if is_create and not translations:
