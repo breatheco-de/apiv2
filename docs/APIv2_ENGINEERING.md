@@ -1,5 +1,7 @@
 # BreatheCode API v2 Engineering Architecture
 
+API v2 is the central core of our distributed learning platform. That is why it has a hook protocol that any app (n8n, Zapier, etc.) can subscribe to for notifications (§7b), Soketi over the Pusher protocol for real-time events (§7a), Celery on RabbitMQ with Redis for background work (§2, §12), and Django signals so its own apps can react to each other (§4).
+
 Technical reference for the major engineering challenges solved across the multi-app platform. Each section follows **Problem → Design → Trade-offs → Code references**. How-to runbooks live elsewhere; this document explains *why* the architecture looks the way it does.
 
 Related docs: [Infrastructure studies](infrastructure/studies/django-workers.md), [Workers](workers.md), [Supervisors](advanced/supervisor.md), [Hooks](agent-docs/HOOKS_MANAGEMENT.md), [Security](security/introduction.md), [Testing](testing/running-tests.md), [Monitoring](apps/monitoring/introduction.md).
