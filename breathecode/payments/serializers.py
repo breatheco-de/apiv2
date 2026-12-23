@@ -30,6 +30,7 @@ from breathecode.payments.models import (
     Service,
     ServiceItem,
     ServiceItemFeature,
+    validate_plan_offer_filters,
 )
 from breathecode.utils import serializers, serpy
 
@@ -612,6 +613,7 @@ class GetPlanOfferSerializer(serpy.Serializer):
     details = serpy.MethodField()
     show_modal = serpy.Field()
     expires_at = serpy.Field()
+    filters = serpy.Field()
 
     def get_original_plan(self, obj: PlanOffer):
         if not obj.original_plan:
@@ -646,6 +648,7 @@ class GetAcademyPlanOfferSerializer(serpy.Serializer):
     translations = serpy.MethodField()
     show_modal = serpy.Field()
     expires_at = serpy.Field()
+    filters = serpy.Field()
 
     def get_original_plan(self, obj: PlanOffer):
         if not obj.original_plan:
@@ -674,8 +677,17 @@ class PlanOfferSerializer(serializers.Serializer):
     show_modal = serializers.BooleanField(required=False, default=False)
     expires_at = serializers.DateTimeField(required=False, allow_null=True)
     translations = PlanOfferTranslationSerializer(many=True, required=False)
+    filters = serializers.JSONField(required=False)
 
-    def _resolve_plan_field(self, field_name: str, attrs: dict, *, require_academy_owned: bool, allow_global: bool):
+    def _resolve_plan_field(
+        self,
+        field_name: str,
+        attrs: dict,
+        *,
+        require_academy_owned: bool,
+        allow_global: bool,
+        allow_other_academy: bool = False,
+    ):
         if field_name not in self.initial_data:
             return
 
@@ -692,6 +704,7 @@ class PlanOfferSerializer(serializers.Serializer):
             lang,
             require_academy_owned=require_academy_owned,
             allow_global=allow_global,
+            allow_other_academy=allow_other_academy,
         )
 
     def validate(self, attrs):
@@ -708,7 +721,13 @@ class PlanOfferSerializer(serializers.Serializer):
         elif "original_plan" in self.initial_data:
             self._resolve_plan_field("original_plan", attrs, require_academy_owned=True, allow_global=False)
 
-        self._resolve_plan_field("suggested_plan", attrs, require_academy_owned=False, allow_global=True)
+        self._resolve_plan_field(
+            "suggested_plan",
+            attrs,
+            require_academy_owned=False,
+            allow_global=True,
+            allow_other_academy=True,
+        )
 
         translations = attrs.get("translations")
         if is_create and not translations:
@@ -722,7 +741,24 @@ class PlanOfferSerializer(serializers.Serializer):
                 code=400,
             )
 
+        if "filters" in attrs:
+            try:
+                validate_plan_offer_filters(attrs.get("filters"), lang=lang)
+            except DjangoValidationError as e:
+                raise self._filters_validation_exception(e) from e
+
         return attrs
+
+    def _filters_validation_exception(self, exc: DjangoValidationError) -> ValidationException:
+        lang = self.context.get("lang", "en")
+        messages = list(getattr(exc, "messages", []) or [])
+        message = messages[0] if messages else translation(
+            lang,
+            en="Invalid plan offer filters",
+            es="Los filtros de la oferta de plan no son válidos",
+            slug="invalid-plan-offer-filters",
+        )
+        return ValidationException(message, code=400)
 
     def create(self, validated_data):
         translations_data = validated_data.pop("translations", [])
@@ -736,7 +772,9 @@ class PlanOfferSerializer(serializers.Serializer):
                     suggested_plan=suggested_plan,
                     show_modal=validated_data.get("show_modal", False),
                     expires_at=validated_data.get("expires_at"),
+                    filters=validated_data.get("filters") or {},
                 )
+                offer._lang = self.context.get("lang", "en")
                 offer.save()
 
                 for item in translations_data:
@@ -744,15 +782,7 @@ class PlanOfferSerializer(serializers.Serializer):
 
                 return offer
         except DjangoValidationError as e:
-            raise ValidationException(
-                translation(
-                    self.context.get("lang", "en"),
-                    en="There is already an active plan offer for this plan",
-                    es="Ya existe una oferta de plan activa para este plan",
-                    slug="active-plan-offer-exists",
-                ),
-                code=400,
-            ) from e
+            raise self._filters_validation_exception(e) from e
 
     def update(self, instance, validated_data):
         translations_data = validated_data.pop("translations", None)
@@ -766,6 +796,8 @@ class PlanOfferSerializer(serializers.Serializer):
 
         for key, value in validated_data.items():
             setattr(instance, key, value)
+
+        instance._lang = self.context.get("lang", "en")
 
         try:
             with transaction.atomic():
@@ -785,15 +817,7 @@ class PlanOfferSerializer(serializers.Serializer):
 
                 return instance
         except DjangoValidationError as e:
-            raise ValidationException(
-                translation(
-                    self.context.get("lang", "en"),
-                    en="There is already an active plan offer for this plan",
-                    es="Ya existe una oferta de plan activa para este plan",
-                    slug="active-plan-offer-exists",
-                ),
-                code=400,
-            ) from e
+            raise self._filters_validation_exception(e) from e
 
 
 class GetPaymentMethodSmallSerializer(serpy.Serializer):
