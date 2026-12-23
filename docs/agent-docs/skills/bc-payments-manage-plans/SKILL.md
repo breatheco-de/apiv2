@@ -74,7 +74,7 @@ Load `bc-marketing-create-or-clone-course` with `plan_slug` from Phase 4.
 
 ### Path B — Configure upgrade / upsell offer
 
-1. `GET /v1/payments/academy/plan` — pick `original_plan` (academy-owned) and `suggested_plan`.
+1. `GET /v1/payments/academy/plan` — pick `original_plan` (academy-owned). `suggested_plan` may be academy-owned, global, or owned by another academy.
 2. `POST /v1/payments/academy/planoffer` with both plans, `translations[]` (at least one), and optional `filters`.
 3. Repeat step 2 to add more active offers for the same `original_plan` when audiences differ.
 4. Verify staff list: `GET /v1/payments/academy/planoffer?original_plan={slug}` (returns every offer, including filtered ones).
@@ -301,7 +301,7 @@ Use `country_code` to verify regional pricing adjustments on GET.
 **Response `201`:** includes `id`, nested `original_plan`, `suggested_plan`, `filters`, and `translations[]`.
 
 - `original_plan` must be owned by the academy.
-- `suggested_plan` may be academy-owned or global (`owner=null`).
+- `suggested_plan` may be academy-owned, global (`owner=null`), or owned by another academy.
 - Several **active** offers may share the same `original_plan`. Use `filters` to target countries and/or cohorts.
 - `filters` defaults to `{}` (no audience restriction). Allowed keys: `countries`, `cohorts`. Each may include `in` and/or `not_in` string lists.
 - Country codes in `filters` must be lowercase 2-letter codes. Cohort values must be non-empty slugs.

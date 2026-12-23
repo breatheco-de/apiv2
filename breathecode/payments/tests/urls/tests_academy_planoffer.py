@@ -241,6 +241,68 @@ class AcademyPlanOfferTestSuite(PaymentsTestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
     @patch("breathecode.payments.views.PlanOfferCache.clear")
+    def test_post__foreign_suggested_plan(self, mock_clear):
+        model = self._create_owned_plans()
+        other_academy = self.bc.database.create(academy=1).academy
+        foreign_plan = model.plan[1]
+        foreign_plan.owner = other_academy
+        foreign_plan.save()
+
+        self.client.force_authenticate(model.user)
+        url = reverse_lazy("payments:academy_planoffer")
+        data = {
+            "original_plan": model.plan[0].slug,
+            "suggested_plan": foreign_plan.slug,
+            "translations": [
+                {
+                    "lang": "en",
+                    "title": "Upgrade",
+                    "description": "Get premium",
+                    "short_description": "Premium",
+                }
+            ],
+        }
+        response = self.client.post(url, data, format="json", headers={"academy": 1})
+        json = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(json["original_plan"]["id"], model.plan[0].id)
+        self.assertEqual(json["suggested_plan"]["id"], foreign_plan.id)
+        mock_clear.assert_called_once()
+
+    @patch("breathecode.payments.views.PlanOfferCache.clear")
+    def test_put__foreign_suggested_plan(self, mock_clear):
+        model = self._create_owned_plans()
+        other_academy = self.bc.database.create(academy=1).academy
+        foreign_plan = model.plan[1]
+        foreign_plan.owner = other_academy
+        foreign_plan.save()
+        plan_offer = {
+            "original_plan_id": model.plan[0].id,
+            "suggested_plan_id": model.plan[0].id,
+            "show_modal": False,
+            "expires_at": None,
+        }
+        offer_model = self.bc.database.create(plan_offer=plan_offer, plan_offer_translation=1)
+
+        self.client.force_authenticate(model.user)
+        url = reverse_lazy("payments:academy_planoffer_id", kwargs={"plan_offer_id": offer_model.plan_offer.id})
+        response = self.client.put(
+            url,
+            {"suggested_plan": foreign_plan.slug},
+            format="json",
+            headers={"academy": 1},
+        )
+        json = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(json["suggested_plan"]["id"], foreign_plan.id)
+        mock_clear.assert_called_once()
+
+        offer_model.plan_offer.refresh_from_db()
+        self.assertEqual(offer_model.plan_offer.suggested_plan_id, foreign_plan.id)
+
+    @patch("breathecode.payments.views.PlanOfferCache.clear")
     def test_post__second_active_offer_for_same_original_plan(self, mock_clear):
         model = self._create_owned_plans()
         plan_offer = {
