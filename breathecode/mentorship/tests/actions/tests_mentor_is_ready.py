@@ -76,7 +76,7 @@ class GenerateMentorBillsTestCase(MentorshipTestCase):
                 "online_meeting_url": self.bc.fake.url(),
                 "booking_url": x,
             }
-            for x in [None, "", self.bc.fake.url()]
+            for x in [None, ""]
         ]
 
         for mentor_profile in cases:
@@ -85,8 +85,7 @@ class GenerateMentorBillsTestCase(MentorshipTestCase):
 
             with self.assertRaisesMessage(
                 Exception,
-                f"Mentor {model.mentor_profile.name} booking_url must point to calendly, update the "
-                "value before activating.",
+                f"Mentor {model.mentor_profile.name} does not have booking_url, update the value before activating.",
             ):
                 mentor_is_ready(model.mentor_profile)
 
@@ -114,26 +113,32 @@ class GenerateMentorBillsTestCase(MentorshipTestCase):
         ),
     )
     def test__with_online_meeting_url__with_booking_url(self):
-        mentor_profile = {
-            "online_meeting_url": self.bc.fake.url(),
-            "booking_url": BOOKING_URL,
-        }
+        cases = [BOOKING_URL, "https://cal.com/abc-xyz"]
 
-        model = self.bc.database.create(mentor_profile=mentor_profile)
-        mentor_profile_db = self.bc.format.to_dict(model.mentor_profile)
+        for booking_url in cases:
+            mentor_profile = {
+                "online_meeting_url": self.bc.fake.url(),
+                "booking_url": booking_url,
+            }
 
-        with self.assertRaisesMessage(
-            Exception,
-            f"Mentor {model.mentor_profile.name} has no syllabus associated, update the value before " "activating.",
-        ):
-            mentor_is_ready(model.mentor_profile)
+            model = self.bc.database.create(mentor_profile=mentor_profile)
+            mentor_profile_db = self.bc.format.to_dict(model.mentor_profile)
 
-        self.assertEqual(
-            self.bc.database.list_of("mentorship.MentorProfile"),
-            [
-                mentor_profile_db,
-            ],
-        )
+            with self.assertRaisesMessage(
+                Exception,
+                f"Mentor {model.mentor_profile.name} has no syllabus associated, update the value before activating.",
+            ):
+                mentor_is_ready(model.mentor_profile)
+
+            self.assertEqual(
+                self.bc.database.list_of("mentorship.MentorProfile"),
+                [
+                    mentor_profile_db,
+                ],
+            )
+
+            # teardown
+            self.bc.database.delete("mentorship.MentorProfile")
 
     """
     🔽🔽🔽 with MentorProfile and Syllabus with online_meeting_url with booking_url

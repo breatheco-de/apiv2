@@ -10,7 +10,6 @@ from capyc.core.i18n import translation
 from capyc.rest_framework.exceptions import ValidationException
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth.models import Permission, User
-from django.db import IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
@@ -19,11 +18,11 @@ from rest_framework.exceptions import ValidationError
 import breathecode.notify.actions as notify_actions
 from breathecode.admissions.models import Academy, City, Cohort, CohortUser, Country, Syllabus, UP_TO_DATE
 from breathecode.authenticate.actions import (
-    convert_youtube_to_embed,
     get_app_url,
     get_invite_url,
     get_user_phone,
     get_user_settings,
+    get_welcome_academy_subject,
     sync_with_rigobot,
 )
 from breathecode.utils.request import get_current_academy
@@ -55,11 +54,11 @@ def get_welcome_video_for_invite(validated_data, academy):
     1. From payload (validated_data)
     2. From academy default
     3. None if neither has valid video
-    
+
     Args:
         validated_data: Serializer validated data
         academy: Academy instance
-        
+
     Returns:
         dict or None: Welcome video dict with url and preview_image, or None
     """
@@ -70,14 +69,14 @@ def get_welcome_video_for_invite(validated_data, academy):
         preview_image = payload_video.get("preview_image", "")
         if url and preview_image:
             return payload_video
-    
+
     # Priority 2: Check academy default welcome_video
     if academy and academy.welcome_video and isinstance(academy.welcome_video, dict):
         url = academy.welcome_video.get("url", "")
         preview_image = academy.welcome_video.get("preview_image", "")
         if url and preview_image:
             return academy.welcome_video
-    
+
     return None
 
 
@@ -763,7 +762,19 @@ class MemberPOSTSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProfileAcademy
-        fields = ("email", "role", "user", "first_name", "last_name", "address", "phone", "invite", "cohort", "status", "welcome_video")
+        fields = (
+            "email",
+            "role",
+            "user",
+            "first_name",
+            "last_name",
+            "address",
+            "phone",
+            "invite",
+            "cohort",
+            "status",
+            "welcome_video",
+        )
 
     def validate(self, data):
         lang = data.get("lang", "en")
@@ -1005,7 +1016,7 @@ class MemberPOSTSerializer(serializers.ModelSerializer):
                         break
 
                 welcome_video = get_welcome_video_for_invite(validated_data, academy)
-                
+
                 invite = UserInvite(
                     email=email,
                     first_name=validated_data["first_name"],
@@ -1027,15 +1038,17 @@ class MemberPOSTSerializer(serializers.ModelSerializer):
 
                 email_data = {
                     "email": email,
-                    "subject": f"{academy.name} is inviting you to {academy.slug}.4Geeks.com",
+                    "subject": get_welcome_academy_subject(academy),
                     "LINK": url,
                     "FIRST_NAME": validated_data["first_name"],
                     "TRACKER_URL": f"{os.getenv('API_URL', '')}/v1/auth/invite/track/open/{invite.id}",
                 }
-                
+
                 # Add welcome video if available
                 if invite.welcome_video:
-                    welcome_video = invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+                    welcome_video = (
+                        invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+                    )
                     email_data["WELCOME_VIDEO"] = welcome_video
 
                 notify_actions.send_email_message(
@@ -1048,7 +1061,7 @@ class MemberPOSTSerializer(serializers.ModelSerializer):
         # Remove welcome_video from validated_data as it's not a ProfileAcademy field
         if "welcome_video" in validated_data:
             del validated_data["welcome_video"]
-        
+
         # add member to the academy (the cohort is inside validated_data
         return super().create(
             {
@@ -1175,15 +1188,13 @@ class StudentPOSTSerializer(serializers.ModelSerializer):
             from breathecode.payments.models import PaymentMethod
 
             academy_id = self.context.get("academy_id")
-            payment_method = PaymentMethod.objects.filter(
-                id=data["payment_method"], academy_id=academy_id
-            ).first()
+            payment_method = PaymentMethod.objects.filter(id=data["payment_method"], academy_id=academy_id).first()
 
             if payment_method is None:
                 raise ValidationException(
                     translation(
-                        en=f"Payment method not found or does not belong to this academy",
-                        es=f"Método de pago no encontrado o no pertenece a esta academia",
+                        en="Payment method not found or does not belong to this academy",
+                        es="Método de pago no encontrado o no pertenece a esta academia",
                     ),
                     slug="payment-method-not-found",
                     code=404,
@@ -1527,7 +1538,7 @@ class StudentPOSTSerializer(serializers.ModelSerializer):
                 now = timezone.now()
 
                 welcome_video = get_welcome_video_for_invite(validated_data, academy)
-                
+
                 invite = UserInvite(
                     user=user,
                     email=email,
@@ -1555,25 +1566,29 @@ class StudentPOSTSerializer(serializers.ModelSerializer):
                 logger.debug("Sending invite email to " + email)
 
                 # Log academy info for debugging white label
-                logger.info(f"DEBUG create_invite - Academy: {academy.slug}, white_labeled={academy.white_labeled}, website_url={academy.website_url}")
-                
+                logger.info(
+                    f"DEBUG create_invite - Academy: {academy.slug}, white_labeled={academy.white_labeled}, website_url={academy.website_url}"
+                )
+
                 callback_url = get_app_url(academy=academy)
                 logger.info(f"DEBUG create_invite - Callback URL: {callback_url}")
-                
+
                 url = get_invite_url(invite.token, academy=academy, callback_url=callback_url)
                 logger.info(f"DEBUG create_invite - Full invite URL: {url}")
 
                 email_data = {
                     "email": email,
-                    "subject": f"{academy.name} is inviting you to {academy.slug}.4Geeks.com",
+                    "subject": get_welcome_academy_subject(academy),
                     "LINK": url,
                     "FIRST_NAME": validated_data["first_name"],
                     "TRACKER_URL": f"{os.getenv('API_URL', '')}/v1/auth/invite/track/open/{invite.id}",
                 }
-                
+
                 # Add welcome video if available
                 if invite.welcome_video:
-                    welcome_video = invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+                    welcome_video = (
+                        invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+                    )
                     email_data["WELCOME_VIDEO"] = welcome_video
 
                 notify_actions.send_email_message(
@@ -1589,7 +1604,7 @@ class StudentPOSTSerializer(serializers.ModelSerializer):
 
             if "plans" in validated_data:
                 del validated_data["plans"]
-            
+
             if "welcome_video" in validated_data:
                 del validated_data["welcome_video"]
 
@@ -1667,7 +1682,7 @@ class MemberPUTSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
 
         user_updated = False
-        
+
         if "first_name" in validated_data:
             instance.user.first_name = validated_data["first_name"]
             user_updated = True

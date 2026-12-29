@@ -45,7 +45,6 @@ from .models import (
     PlanFinancing,
     PlanFinancingSeat,
     PlanFinancingTeam,
-    PlanOffer,
     PlanServiceItem,
     PlanServiceItemHandler,
     ProofOfPayment,
@@ -613,8 +612,8 @@ def charge_subscription(self, subscription_id: int, **_: Any):
         plan = subscription.plans.first()
         link = None
 
-        if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-            link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+        if plan and actions.user_has_matching_plan_offers(plan, subscription.user):
+            link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
         elif plan is None:
             raise AbortTask(f"Deprecated subscription with id {subscription.id} has no plan")
@@ -1208,8 +1207,10 @@ def _third_party_deprovision_notice_copy(
 def notify_plan_financing_third_party_deprovision(plan_financing_id: int, **_: Any):
     """Tell the student that third-party resources will be removed after the grace window."""
     from breathecode.provisioning.actions import (
+        filter_services_for_deprovision_email,
         iter_plan_financing_services_with_deprovisioner,
         iter_plan_financing_services_with_power_off,
+        plan_financing_has_service_consumable_and_resource,
     )
 
     plan_financing = PlanFinancing.objects.filter(id=plan_financing_id).first()
@@ -1240,10 +1241,15 @@ def notify_plan_financing_third_party_deprovision(plan_financing_id: int, **_: A
         )
         return
 
-    services = list(iter_plan_financing_services_with_deprovisioner(plan_financing))
+    services = [
+        service
+        for service in iter_plan_financing_services_with_deprovisioner(plan_financing)
+        if plan_financing_has_service_consumable_and_resource(plan_financing, service)
+    ]
+    services = filter_services_for_deprovision_email(plan_financing, services)
     if not services:
         logger.info(
-            "notify_plan_financing_third_party_deprovision: plan financing %s has no deprovisioner services, skipping",
+            "notify_plan_financing_third_party_deprovision: plan financing %s has no deprovisioner services to remove, skipping",
             plan_financing_id,
         )
         return
@@ -1252,7 +1258,7 @@ def notify_plan_financing_third_party_deprovision(plan_financing_id: int, **_: A
     lang = settings.lang
     plan = plan_financing.plans.first()
     plan_title = plan.title or plan.slug if plan else "plan"
-    power_off_services = list(iter_plan_financing_services_with_power_off(plan_financing))
+    power_off_services = list(iter_plan_financing_services_with_power_off(plan_financing, services=services))
     subject, message = _third_party_deprovision_notice_copy(
         plan_title,
         services,
@@ -1447,8 +1453,8 @@ def charge_plan_financing(self, plan_financing_id: int, **_: Any):
                     plan = plan_financing.plans.first()
                     link = None
 
-                    if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-                        link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+                    if plan and actions.user_has_matching_plan_offers(plan, plan_financing.user):
+                        link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
                     subject = translation(
                         settings.lang,
@@ -1505,8 +1511,8 @@ def charge_plan_financing(self, plan_financing_id: int, **_: Any):
                 plan = plan_financing.plans.first()
                 link = None
 
-                if plan and (offer := PlanOffer.objects.filter(original_plan=plan).first()):
-                    link = f"{get_app_url()}/checkout?plan={offer.suggested_plan.slug}"
+                if plan and actions.user_has_matching_plan_offers(plan, plan_financing.user):
+                    link = f"{get_app_url()}/pricing?plan={plan.slug}"
 
                 subject = translation(
                     settings.lang,

@@ -11,7 +11,6 @@ from capyc.rest_framework.exceptions import ValidationException
 from circuitbreaker import CircuitBreakerError
 from dateutil.relativedelta import relativedelta
 from django.contrib.auth import get_user_model
-from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -410,6 +409,48 @@ def _resolve_llm_key_effective_models(item: dict, user_data: dict, teams_map: di
     if user_models:
         return user_models
     return team_models
+
+
+def _build_llm_model_catalog_map(client) -> dict[str, dict]:
+    """
+    Build model_name -> model_info from LiteLLM GET /model/info.
+
+    Returns {} when the client lacks the method or the catalog call fails.
+    The view decides which fields (e.g. mode) to expose from each entry.
+    """
+    if not hasattr(client, "get_model_info"):
+        return {}
+
+    try:
+        payload = client.get_model_info()
+    except LLMClientError:
+        return {}
+
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(data, list):
+        return {}
+
+    catalog: dict[str, dict] = {}
+    for row in data:
+        if not isinstance(row, dict):
+            continue
+        model_name = row.get("model_name")
+        if not isinstance(model_name, str):
+            continue
+        normalized = model_name.strip()
+        if not normalized:
+            continue
+
+        model_info = row.get("model_info")
+        if not isinstance(model_info, dict):
+            model_info = {}
+
+        # Prefer a richer entry (one that already has mode) over a later empty one.
+        existing = catalog.get(normalized)
+        if existing is None or (not existing.get("mode") and model_info.get("mode")):
+            catalog[normalized] = model_info
+
+    return catalog
 
 
 def _get_hostinger_vendor_options(token: str, lang: str):
@@ -2266,6 +2307,7 @@ class MeLLMKeysView(APIView):
                 if team_id is None:
                     continue
                 teams_map[str(team_id)] = team
+            model_catalog = _build_llm_model_catalog_map(client)
             for item in keys_data:
                 if not isinstance(item, dict):
                     continue
@@ -2295,6 +2337,13 @@ class MeLLMKeysView(APIView):
                         or None,
                         "metadata": item.get("metadata") or {},
                         "models": effective_models,
+                        "models_detail": [
+                            {
+                                "name": model_name,
+                                "mode": (model_catalog.get(model_name) or {}).get("mode"),
+                            }
+                            for model_name in effective_models
+                        ],
                     }
                 )
 
@@ -2368,6 +2417,7 @@ class MeLLMKeysView(APIView):
                     )
             created_token_id = created.get("id") or created.get("token_id") or created.get("token")
             effective_models = []
+            model_catalog: dict[str, dict] = {}
 
             if created_token_id and hasattr(client, "get_user_info"):
                 try:
@@ -2389,10 +2439,19 @@ class MeLLMKeysView(APIView):
                             break
                     if created_item:
                         effective_models = _resolve_llm_key_effective_models(created_item, user_data, teams_map)
+                    model_catalog = _build_llm_model_catalog_map(client)
                 except LLMClientError:
                     effective_models = []
+                    model_catalog = {}
 
             created["models"] = effective_models
+            created["models_detail"] = [
+                {
+                    "name": model_name,
+                    "mode": (model_catalog.get(model_name) or {}).get("mode"),
+                }
+                for model_name in effective_models
+            ]
             created["host"] = None
             created["vendor_name"] = None
 

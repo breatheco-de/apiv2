@@ -82,7 +82,7 @@ def check_mentorship_profile(mentor_id: int, **_: Any):
     if mentor.online_meeting_url is None or mentor.online_meeting_url == "":
         status.append("no-online-meeting-url")
 
-    if mentor.booking_url is None or "https://calendly.com" not in mentor.booking_url:
+    if mentor.booking_url is None or mentor.booking_url == "":
         status.append("no-booking-url")
 
     if len(mentor.syllabus.all()) == 0:

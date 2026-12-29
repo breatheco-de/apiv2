@@ -114,7 +114,7 @@ class AuthenticateTestSuite(AuthTestCase):
                     model.user_invite.email,
                     {
                         "email": model.user_invite.email,
-                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {model.academy.slug if hasattr(model, 'academy') and model.academy else '4geeks'}.4Geeks.com",
+                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {os.getenv('APP_URL', 'https://4geeks.com').removeprefix('https://').removeprefix('http://').rstrip('/')}",
                         "LINK": (
                             os.getenv("API_URL", "")
                             + "/v1/auth/member/invite/"
@@ -172,7 +172,7 @@ class AuthenticateTestSuite(AuthTestCase):
                     model.user_invite.email,
                     {
                         "email": model.user_invite.email,
-                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {model.academy.slug if hasattr(model, 'academy') and model.academy else '4geeks'}.4Geeks.com",
+                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {os.getenv('APP_URL', 'https://4geeks.com').removeprefix('https://').removeprefix('http://').rstrip('/')}",
                         "LINK": (
                             os.getenv("API_URL", "")
                             + "/v1/auth/member/invite/"
@@ -232,7 +232,7 @@ class AuthenticateTestSuite(AuthTestCase):
                     model.user_invite.email,
                     {
                         "email": model.user_invite.email,
-                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {model.academy.slug if hasattr(model, 'academy') and model.academy else '4geeks'}.4Geeks.com",
+                        "subject": f"{model.academy.name if hasattr(model, 'academy') and model.academy else '4Geeks'} is inviting you to {os.getenv('APP_URL', 'https://4geeks.com').removeprefix('https://').removeprefix('http://').rstrip('/')}",
                         "LINK": (
                             os.getenv("API_URL", "")
                             + "/v1/auth/member/invite/"

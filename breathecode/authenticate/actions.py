@@ -1,6 +1,4 @@
-import base64
 import datetime
-import io
 import json
 import logging
 import os
@@ -12,7 +10,6 @@ from random import randint
 from typing import Any, Optional
 
 import aiohttp
-import requests
 from adrf.requests import AsyncRequest
 from asgiref.sync import sync_to_async
 from capyc.core.i18n import translation
@@ -24,7 +21,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 import breathecode.notify.actions as notify_actions
-from breathecode.admissions.models import Academy, CohortUser, UP_TO_DATE
+from breathecode.admissions.models import Academy, Cohort, CohortUser, UP_TO_DATE
 from breathecode.authenticate.models import CredentialsDiscord
 from breathecode.services.github import Github
 from breathecode.utils.decorators import service_deprovisioner
@@ -609,25 +606,25 @@ def convert_youtube_to_embed(url):
     """
     Convert video URL to embed format for iframe usage.
     Supports YouTube, Vimeo, Loom, VideoAsk, Google Drive, and direct video URLs.
-    
+
     Args:
         url: Video URL (YouTube watch/embed, Vimeo, Loom, VideoAsk, Google Drive, or direct video file)
-    
+
     Returns:
         str: Embed URL ready for iframe src attribute
     """
     if not url:
         return url
-    
+
     # Clean URL - remove any URL encoding issues and whitespace
     url = url.strip()
-    
+
     # Decode URL if needed
     try:
         url = urllib.parse.unquote(url)
     except Exception:
         pass
-    
+
     # Check if already in embed format (any platform)
     if "/embed/" in url:
         # If it's YouTube embed, add autoplay parameters
@@ -641,33 +638,33 @@ def convert_youtube_to_embed(url):
         if "?" in url:
             url = url.split("?")[0]
         return url
-    
+
     # YouTube URL patterns
     # Pattern 1: youtube.com/watch?v=VIDEO_ID or youtu.be/VIDEO_ID
     match = re.search(r"(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})", url)
     if match:
         video_id = match.group(1)
         return f"https://www.youtube.com/embed/{video_id}?autoplay=1&mute=1"
-    
+
     # Pattern 2: youtube.com/watch?other_params&v=VIDEO_ID
     match = re.search(r"youtube\.com\/watch\?.*[&?]v=([a-zA-Z0-9_-]{11})", url)
     if match:
         video_id = match.group(1)
         return f"https://www.youtube.com/embed/{video_id}?autoplay=1&mute=1"
-    
+
     # Pattern 3: Already YouTube embed format but with query params
     match = re.search(r"youtube\.com\/embed\/([a-zA-Z0-9_-]{11})", url)
     if match:
         video_id = match.group(1)
         return f"https://www.youtube.com/embed/{video_id}?autoplay=1&mute=1"
-    
+
     # Vimeo URL patterns
     # Pattern 1: vimeo.com/VIDEO_ID or vimeo.com/VIDEO_ID?params
     match = re.search(r"vimeo\.com\/(?:video\/)?(\d+)", url)
     if match:
         video_id = match.group(1)
         return f"https://player.vimeo.com/video/{video_id}?autoplay=1"
-    
+
     # Pattern 2: player.vimeo.com/video/VIDEO_ID (already embed format)
     match = re.search(r"player\.vimeo\.com\/video\/(\d+)", url)
     if match:
@@ -676,62 +673,62 @@ def convert_youtube_to_embed(url):
         if "?" in url:
             return f"https://player.vimeo.com/video/{video_id}&autoplay=1"
         return f"https://player.vimeo.com/video/{video_id}?autoplay=1"
-    
+
     # Loom URL patterns
     # Pattern 1: loom.com/share/VIDEO_ID - convert to embed
     match = re.search(r"loom\.com\/share\/([a-zA-Z0-9_-]+)", url)
     if match:
         video_id = match.group(1)
         return f"https://www.loom.com/embed/{video_id}"
-    
+
     # Pattern 2: loom.com/embed/VIDEO_ID (already embed format)
     match = re.search(r"loom\.com\/embed\/([a-zA-Z0-9_-]+)", url)
     if match:
         video_id = match.group(1)
         return f"https://www.loom.com/embed/{video_id}"
-    
+
     # VideoAsk URL patterns
     # Pattern 1: videoask.com/VIDEO_ID or videoask.com/f/VIDEO_ID - convert to embed
     match = re.search(r"videoask\.com\/(?:f\/)?([a-zA-Z0-9_-]+)", url)
     if match:
         video_id = match.group(1)
         return f"https://www.videoask.com/embed/{video_id}"
-    
+
     # Pattern 2: videoask.com/embed/VIDEO_ID (already embed format)
     match = re.search(r"videoask\.com\/embed\/([a-zA-Z0-9_-]+)", url)
     if match:
         video_id = match.group(1)
         return f"https://www.videoask.com/embed/{video_id}"
-    
+
     # Google Drive URL patterns
     # Pattern 1: drive.google.com/file/d/FILE_ID/view - convert to preview (embed)
     match = re.search(r"drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)", url)
     if match:
         file_id = match.group(1)
         return f"https://drive.google.com/file/d/{file_id}/preview"
-    
+
     # Pattern 2: drive.google.com/open?id=FILE_ID - convert to preview
     match = re.search(r"drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)", url)
     if match:
         file_id = match.group(1)
         return f"https://drive.google.com/file/d/{file_id}/preview"
-    
+
     # Pattern 3: drive.google.com/file/d/FILE_ID/preview (already embed format)
     match = re.search(r"drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)\/preview", url)
     if match:
         file_id = match.group(1)
         return f"https://drive.google.com/file/d/{file_id}/preview"
-    
+
     # Check if it's a direct video file URL (.mp4, .webm, .ogg, etc.)
     # These should be used with <video> tag, not iframe, so return as is
-    video_extensions = ['.mp4', '.webm', '.ogg', '.ogv', '.mov', '.m4v', '.avi']
+    video_extensions = [".mp4", ".webm", ".ogg", ".ogv", ".mov", ".m4v", ".avi"]
     if any(url.lower().endswith(ext) for ext in video_extensions):
         return url
-    
+
     # Check if it's a data URL (base64 encoded video)
-    if url.startswith('data:video/'):
+    if url.startswith("data:video/"):
         return url
-    
+
     # If no pattern matches, return original URL
     # This allows other video platforms or custom embed URLs to work
     return url
@@ -740,11 +737,11 @@ def convert_youtube_to_embed(url):
 def get_app_url(academy=None):
     """
     Get the app URL for redirects.
-    
+
     Args:
         academy: Optional Academy instance. If provided and white_labeled=True,
                  returns the academy's white_label_url instead of the default APP_URL.
-    
+
     Returns:
         str: The URL to redirect to (without trailing slash)
     """
@@ -752,39 +749,51 @@ def get_app_url(academy=None):
         url = academy.white_label_url
     else:
         url = os.getenv("APP_URL", "https://4geeks.com")
-    
+
     if url and url[-1] == "/":
         url = url[:-1]
 
     return url
 
 
+def get_welcome_academy_subject(academy=None):
+    """
+    Subject line for welcome_academy invite emails.
+
+    Uses get_app_url (white-label URL or APP_URL) without the scheme.
+    """
+    name = academy.name if academy else "4Geeks"
+    destination = get_app_url(academy).removeprefix("https://").removeprefix("http://").rstrip("/")
+
+    return f"{name} is inviting you to {destination}"
+
+
 def get_invite_url(invite_token, academy=None, callback_url=None):
     """
     Get the invitation URL for email links.
-    
+
     If academy is white_labeled and has white_label_url, returns:
         {white_label_url}/accept-invite?inviteToken={token}
     Otherwise, returns the API URL with callback parameter.
-    
+
     Args:
         invite_token: The invitation token
         academy: Optional Academy instance
         callback_url: Optional callback URL for non-white-labeled academies
-    
+
     Returns:
         str: The invitation URL
     """
     if academy and academy.white_labeled and academy.white_label_url:
-        white_label_url = academy.white_label_url.rstrip('/')
+        white_label_url = academy.white_label_url.rstrip("/")
         return f"{white_label_url}/accept-invite?inviteToken={invite_token}"
-    
+
     api_url = os.getenv("API_URL", "https://breathecode.herokuapp.com")
     if callback_url:
         params = {"callback": callback_url}
         querystr = urllib.parse.urlencode(params)
         return f"{api_url}/v1/auth/member/invite/{invite_token}?{querystr}"
-    
+
     return f"{api_url}/v1/auth/member/invite/{invite_token}"
 
 
@@ -1027,21 +1036,24 @@ def resend_invite(token=None, email=None, first_name=None, extra=None, academy=N
 
     data = {
         "email": email,
-        "subject": f"{academy.name if academy else '4Geeks'} is inviting you to {academy.slug if academy else '4geeks'}.4Geeks.com",
+        "subject": get_welcome_academy_subject(academy),
         "LINK": url,
         "FIRST_NAME": first_name,
         **extra,
     }
-    
+
     # Add tracking URL if invite_id is provided
     if invite_id:
         data["TRACKER_URL"] = f"{os.getenv('API_URL', '')}/v1/auth/invite/track/open/{invite_id}"
-    
+
     if invite_id:
         from .models import UserInvite
+
         invite = UserInvite.objects.filter(id=invite_id).first()
         if invite and invite.welcome_video:
-            welcome_video = invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+            welcome_video = (
+                invite.welcome_video.copy() if isinstance(invite.welcome_video, dict) else invite.welcome_video
+            )
             data["WELCOME_VIDEO"] = welcome_video
 
     notify_actions.send_email_message(
@@ -1261,21 +1273,11 @@ def get_user_phone(user: User, academy_id: int | None = None) -> str | None:
     invites = UserInvite.objects.filter(user=user).exclude(phone="")
 
     if academy_id is not None:
-        phone = (
-            invites.filter(academy_id=academy_id)
-            .order_by("-created_at")
-            .values_list("phone", flat=True)
-            .first()
-        )
+        phone = invites.filter(academy_id=academy_id).order_by("-created_at").values_list("phone", flat=True).first()
         if phone:
             return phone
 
-        phone = (
-            invites.filter(academy__isnull=True)
-            .order_by("-created_at")
-            .values_list("phone", flat=True)
-            .first()
-        )
+        phone = invites.filter(academy__isnull=True).order_by("-created_at").values_list("phone", flat=True).first()
         if phone:
             return phone
 
@@ -1861,7 +1863,6 @@ JWT_LIFETIME = 10
 def accept_invite_action(data=None, token=None, lang="en"):
     from breathecode.payments import actions as payments_actions
     from breathecode.payments.models import Plan
-
 
     if data is None:
         data = {}

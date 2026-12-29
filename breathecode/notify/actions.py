@@ -347,8 +347,17 @@ def get_template_content(slug, data=None, formats=None, inline_css=False, academ
             templates["SUBJECT"] = z["subject"]
             templates["subject"] = z["subject"]
         else:
-            templates["SUBJECT"] = ("No subject specified",)
-            templates["subject"] = "No subject specified"
+            default_subject = None
+            if EmailManager is not None:
+                notification = EmailManager.get_notification(slug)
+                email_channel = ((notification or {}).get("channels") or {}).get("email") or {}
+                default_subject = email_channel.get("default_subject") or None
+            if default_subject:
+                templates["SUBJECT"] = default_subject
+                templates["subject"] = default_subject
+            else:
+                templates["SUBJECT"] = ("No subject specified",)
+                templates["subject"] = "No subject specified"
 
         plaintext = get_template(slug + ".txt")
         html = get_template(slug + ".html")

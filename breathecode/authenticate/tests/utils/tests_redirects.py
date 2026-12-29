@@ -10,6 +10,7 @@ from breathecode.authenticate.receivers import clear_academy_redirect_hosts
 from breathecode.authenticate.utils.redirects import (
     decode_redirect_url,
     is_allowed_redirect_url,
+    is_redirect_allowlist_enforced,
     validate_redirect_url,
 )
 
@@ -19,6 +20,8 @@ def setup(db, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.delenv("SITE_URL", raising=False)
     monkeypatch.delenv("APP_URL", raising=False)
     monkeypatch.delenv("API_URL", raising=False)
+    # the allowlist rules are tested in enforce mode, report-only mode has its own tests below
+    monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", "true")
     yield
 
 
@@ -137,3 +140,56 @@ def test_decode_redirect_url():
     assert decode_redirect_url(encoded) == "https://4geeks.com/callback"
     assert decode_redirect_url("https://4geeks.com/callback") == "https://4geeks.com/callback"
     assert decode_redirect_url(None) is None
+
+
+@pytest.mark.parametrize("value", [None, "", "false", "0", "no"])
+def test_report_only_is_the_default(value, monkeypatch: pytest.MonkeyPatch):
+    if value is None:
+        monkeypatch.delenv("REDIRECT_ALLOWLIST_ENFORCED", raising=False)
+    else:
+        monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", value)
+
+    assert is_redirect_allowlist_enforced() is False
+
+
+@pytest.mark.parametrize("value", ["true", "True", "1", "yes"])
+def test_enforce_mode_values(value, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", value)
+
+    assert is_redirect_allowlist_enforced() is True
+
+
+@pytest.mark.parametrize(
+    "url, host",
+    [
+        ("https://evil.com/callback?token=secret", "evil.com"),
+        ("https://my-codespace-8000.app.github.dev/callback", "my-codespace-8000.app.github.dev"),
+        ("javascript:alert(1)", "<invalid>"),
+        (None, "<empty>"),
+        ("", "<empty>"),
+    ],
+)
+def test_report_only_allows_and_logs_the_host(url, host, monkeypatch: pytest.MonkeyPatch, caplog):
+    monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", "false")
+
+    with caplog.at_level("WARNING", logger="breathecode.authenticate.utils.redirects"):
+        assert is_allowed_redirect_url(url) is True
+
+    assert f"redirect_allowlist_miss host={host}" in caplog.text
+    # the query string may hold tokens, it must never reach the logs
+    assert "secret" not in caplog.text
+
+
+def test_report_only_does_not_log_allowed_urls(monkeypatch: pytest.MonkeyPatch, caplog):
+    monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", "false")
+
+    with caplog.at_level("WARNING", logger="breathecode.authenticate.utils.redirects"):
+        assert is_allowed_redirect_url("https://4geeks.com/callback") is True
+
+    assert "redirect_allowlist_miss" not in caplog.text
+
+
+def test_report_only_validate_redirect_url_does_not_raise(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("REDIRECT_ALLOWLIST_ENFORCED", "false")
+
+    assert validate_redirect_url("https://evil.com") == "https://evil.com"

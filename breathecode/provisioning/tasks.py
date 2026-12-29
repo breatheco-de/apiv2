@@ -907,7 +907,12 @@ def deprovision_plan_financing_third_party(plan_financing_id: int, **_: Any):
         "plan_financing_id": plan_financing.id,
     }
 
-    for service in actions.iter_plan_financing_services_with_deprovisioner(plan_financing):
+    services = [
+        service
+        for service in actions.iter_plan_financing_services_with_deprovisioner(plan_financing)
+        if actions.plan_financing_has_service_consumable(plan_financing, service)
+    ]
+    for service in services:
         deprovision_service.send_robust(
             sender=Service,
             instance=service,
@@ -959,7 +964,12 @@ def power_off_plan_financing_third_party(plan_financing_id: int, **_: Any):
         "plan_financing_id": plan_financing.id,
     }
 
-    for service in actions.iter_plan_financing_services_with_power_off(plan_financing):
+    services = [
+        service
+        for service in actions.iter_plan_financing_services_with_deprovisioner(plan_financing)
+        if actions.plan_financing_has_service_consumable(plan_financing, service)
+    ]
+    for service in actions.iter_plan_financing_services_with_power_off(plan_financing, services=services):
         handler = actions.get_service_power_off(service.slug)
         if not handler:
             continue

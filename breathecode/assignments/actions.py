@@ -146,6 +146,147 @@ def apply_existing_learnpack_telemetry(task: Task, *, persist: bool = True) -> T
     return task
 
 
+def apply_existing_task_progress(
+    task: Task,
+    *,
+    from_cohort=None,
+    macro_cohort=None,
+    persist: bool = True,
+) -> tuple[Task, str]:
+    """Restore progress on a pending target task from a DONE source task (same asset slug).
+
+    Returns (task, action) where action is one of:
+    - ``unchanged``
+    - ``copied`` (status/fields copied from source cohort task)
+
+    Scope (first match wins):
+    - ``from_cohort``: only that source cohort (management command)
+    - ``macro_cohort``: cohorts where this user has ``source_macro_cohort=macro``
+    - otherwise: no cross-cohort copy
+
+    Does not mark DONE from LearnPack telemetry; use ``apply_existing_learnpack_telemetry``
+    or ``apply_learnpack_telemetry_to_cohort_tasks`` for that.
+    """
+    if task is None:
+        return task, "unchanged"
+
+    if task.task_status == Task.TaskStatus.DONE:
+        return task, "unchanged"
+
+    source = None
+    if task.user_id and task.associated_slug:
+        qs = Task.objects.filter(
+            user_id=task.user_id,
+            associated_slug=task.associated_slug,
+            task_type=task.task_type,
+            task_status=Task.TaskStatus.DONE,
+        ).exclude(pk=task.pk)
+        if from_cohort is not None:
+            qs = qs.filter(cohort=from_cohort)
+        elif macro_cohort is not None:
+            source_ids = CohortUser.objects.filter(
+                user=task.user,
+                source_macro_cohort_id=macro_cohort.id,
+            ).values_list("cohort_id", flat=True)
+            qs = qs.filter(cohort_id__in=source_ids)
+            if task.cohort_id is not None:
+                qs = qs.exclude(cohort_id=task.cohort_id)
+        else:
+            qs = qs.none()
+        source = qs.order_by("-updated_at").first()
+
+    if source is None:
+        return task, "unchanged"
+
+    task.task_status = source.task_status
+    task.revision_status = source.revision_status
+    task.delivered_at = source.delivered_at
+    task.reviewed_at = source.reviewed_at
+    task.opened_at = source.opened_at
+    task.read_at = source.read_at
+    task.description = source.description
+    task.github_url = source.github_url
+    task.live_url = source.live_url
+    task.subtasks = source.subtasks
+    task.delivered_flags = source.delivered_flags
+    if source.telemetry_id and task.telemetry_id != source.telemetry_id:
+        task.telemetry_id = source.telemetry_id
+
+    if persist and task.pk:
+        task.save()
+
+    return task, "copied"
+
+
+def source_macro_done_task_keys(user, macro_cohort, *, exclude_cohort_id=None) -> set[tuple[str, str]]:
+    """``(associated_slug, task_type)`` DONE on cohorts with ``source_macro_cohort=macro``."""
+    if user is None or macro_cohort is None:
+        return set()
+
+    source_ids = CohortUser.objects.filter(
+        user=user,
+        source_macro_cohort_id=macro_cohort.id,
+    ).values_list("cohort_id", flat=True)
+    qs = Task.objects.filter(
+        user=user,
+        cohort_id__in=source_ids,
+        task_status=Task.TaskStatus.DONE,
+    )
+    if exclude_cohort_id is not None:
+        qs = qs.exclude(cohort_id=exclude_cohort_id)
+    return set(qs.values_list("associated_slug", "task_type"))
+
+
+def restore_cohort_user_task_progress(
+    cohort_user,
+    *,
+    create_missing_tasks: bool = True,
+    macro_cohort=None,
+) -> dict:
+    """Create only syllabus tasks that already have DONE on a source_macro micro, then copy.
+
+    Used by ``POST /v1/admissions/me/micro-cohorts/sync/{macro}`` after enrolling into micros.
+    Sources are cohorts where the user has ``source_macro_cohort`` pointing at the macro
+    (not DONE on the macro itself, and not LearnPack telemetry). Untouched syllabus assets
+    are left for the normal task-open flow.
+    """
+    from breathecode.assignments.tasks import ensure_cohort_user_tasks
+
+    stats = {
+        "tasks_created": 0,
+        "copied": 0,
+        "unchanged": 0,
+    }
+
+    if cohort_user is None:
+        return stats
+
+    macro = macro_cohort or getattr(cohort_user, "source_macro_cohort", None)
+
+    if create_missing_tasks:
+        only_keys = source_macro_done_task_keys(
+            cohort_user.user,
+            macro,
+            exclude_cohort_id=cohort_user.cohort_id,
+        )
+        stats["tasks_created"] = ensure_cohort_user_tasks(cohort_user, only_keys=only_keys)
+
+    pending = Task.objects.filter(
+        user_id=cohort_user.user_id,
+        cohort_id=cohort_user.cohort_id,
+        task_status=Task.TaskStatus.PENDING,
+    )
+
+    for task in pending.iterator():
+        _, action = apply_existing_task_progress(task, macro_cohort=macro, persist=True)
+        if action in stats:
+            stats[action] += 1
+        else:
+            stats["unchanged"] += 1
+
+    return stats
+
+
 # FIXME: this maybe is a deadcode
 def sync_student_tasks(user, cohort=None):
 
@@ -234,9 +375,6 @@ def validate_task_for_notifications(task: Task) -> bool:
 
 def calculate_telemetry_indicator(telemetry, asset_tasks=None):
     asset = Asset.objects.filter(slug=telemetry.asset_slug).first()
-    if not asset or not asset.graded:
-        print(f"Asset {telemetry.asset_slug} is not gradable, skipping telemetry processing")
-        return
 
     indicators = [EngagementIndicator(), FrustrationIndicator()]
     if telemetry.telemetry:
@@ -249,6 +387,12 @@ def calculate_telemetry_indicator(telemetry, asset_tasks=None):
         telemetry.total_time = timedelta(seconds=scores["global"]["metrics"]["total_time_on_platform"])
         telemetry.completion_rate = scores["global"]["metrics"]["completion_rate"]
         telemetry.save()
+
+        # graded only decides whether LearnPack completion may rewrite the task.
+        # Projects and other ungraded assets still get the scores stored above.
+        if not asset or not asset.graded:
+            print(f"Asset {telemetry.asset_slug} is not gradable, skipping task updates")
+            return
 
         if asset_tasks is None:
             asset_tasks = Task.objects.filter(associated_slug=telemetry.asset_slug, user=telemetry.user)

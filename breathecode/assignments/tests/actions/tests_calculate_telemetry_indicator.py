@@ -45,6 +45,12 @@ def _graded_asset():
     return asset
 
 
+def _ungraded_asset():
+    asset = MagicMock()
+    asset.graded = False
+    return asset
+
+
 @patch("breathecode.assignments.actions.Asset")
 def test_does_not_downgrade_done_exercise_when_completion_rate_is_low(Asset):
     Asset.objects.filter.return_value.first.return_value = _graded_asset()
@@ -87,3 +93,28 @@ def test_pending_exercise_is_kept_pending_when_completion_rate_is_low(Asset):
     assert task.revision_status == Task.RevisionStatus.PENDING
     assert task.delivered_at is None
     task.save.assert_called_once()
+
+
+@patch("breathecode.assignments.actions.Asset")
+def test_ungraded_asset_stores_indicators_without_updating_tasks(Asset):
+    Asset.objects.filter.return_value.first.return_value = _ungraded_asset()
+
+    delivered_at = datetime(2024, 1, 15, 12, 0, tzinfo=dt_timezone.utc)
+    task = MagicMock()
+    task.task_type = Task.TaskType.PROJECT
+    task.task_status = Task.TaskStatus.DONE
+    task.revision_status = Task.RevisionStatus.APPROVED
+    task.description = "Delivered on GitHub"
+    task.delivered_at = delivered_at
+
+    telemetry = _make_telemetry(_partial_telemetry_payload())
+
+    calculate_telemetry_indicator(telemetry, asset_tasks=[task])
+
+    telemetry.save.assert_called_once()
+    assert telemetry.completion_rate == 50
+    task.save.assert_not_called()
+    assert task.task_status == Task.TaskStatus.DONE
+    assert task.revision_status == Task.RevisionStatus.APPROVED
+    assert task.description == "Delivered on GitHub"
+    assert task.delivered_at == delivered_at

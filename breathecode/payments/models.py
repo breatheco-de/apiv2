@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import random
+import re
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Awaitable, Optional, Protocol, TypeVar
 
@@ -1324,6 +1325,93 @@ class PlanFeatures(models.Model):
         return f"PlanFeatures({self.id})"
 
 
+PLAN_OFFER_FILTER_KEYS = {"countries", "cohorts"}
+PLAN_OFFER_FILTER_OPERATORS = {"in", "not_in"}
+PLAN_OFFER_COUNTRY_CODE_RE = re.compile(r"^[a-z]{2}$")
+
+
+def _plan_offer_filter_error(lang: str, *, en: str, es: str, slug: str) -> None:
+    raise forms.ValidationError(translation(lang or "en", en=en, es=es, slug=slug))
+
+
+def validate_plan_offer_filters(filters, lang: str = "en") -> None:
+    """Validate PlanOffer.filters JSON shape."""
+    if filters in (None, {}):
+        return
+
+    if not isinstance(filters, dict):
+        _plan_offer_filter_error(
+            lang,
+            en="filters must be an object",
+            es="filters debe ser un objeto",
+            slug="invalid-plan-offer-filters",
+        )
+
+    unknown_keys = set(filters) - PLAN_OFFER_FILTER_KEYS
+    if unknown_keys:
+        keys = ", ".join(sorted(unknown_keys))
+        _plan_offer_filter_error(
+            lang,
+            en=f"filters contains unsupported keys: {keys}",
+            es=f"filters contiene claves no soportadas: {keys}",
+            slug="invalid-plan-offer-filter-keys",
+        )
+
+    for filter_key, value in filters.items():
+        if value in (None, {}):
+            continue
+
+        if not isinstance(value, dict):
+            _plan_offer_filter_error(
+                lang,
+                en=f"filters.{filter_key} must be an object",
+                es=f"filters.{filter_key} debe ser un objeto",
+                slug="invalid-plan-offer-filter-value",
+            )
+
+        unknown_operators = set(value) - PLAN_OFFER_FILTER_OPERATORS
+        if unknown_operators:
+            keys = ", ".join(sorted(unknown_operators))
+            _plan_offer_filter_error(
+                lang,
+                en=f"filters.{filter_key} contains unsupported keys: {keys}",
+                es=f"filters.{filter_key} contiene claves no soportadas: {keys}",
+                slug="invalid-plan-offer-filter-operators",
+            )
+
+        for operator in PLAN_OFFER_FILTER_OPERATORS:
+            if operator not in value:
+                continue
+
+            entries = value[operator]
+            if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+                _plan_offer_filter_error(
+                    lang,
+                    en=f"filters.{filter_key}.{operator} must be a list of strings",
+                    es=f"filters.{filter_key}.{operator} debe ser una lista de textos",
+                    slug="invalid-plan-offer-filter-list",
+                )
+
+            if filter_key == "countries":
+                for entry in entries:
+                    if not PLAN_OFFER_COUNTRY_CODE_RE.fullmatch(entry):
+                        _plan_offer_filter_error(
+                            lang,
+                            en="filters.countries values must be lowercase 2-letter country codes",
+                            es="Los valores de filters.countries deben ser códigos de país de 2 letras en minúscula",
+                            slug="invalid-plan-offer-country",
+                        )
+            else:
+                for entry in entries:
+                    if not entry.strip():
+                        _plan_offer_filter_error(
+                            lang,
+                            en="filters.cohorts values must be non-empty slugs",
+                            es="Los valores de filters.cohorts deben ser slugs no vacíos",
+                            slug="invalid-plan-offer-cohort",
+                        )
+
+
 class PlanOffer(models.Model):
     if TYPE_CHECKING:
         objects: TypedManager["PlanOffer"]
@@ -1338,19 +1426,17 @@ class PlanOffer(models.Model):
     )
     show_modal = models.BooleanField(default=False)
     expires_at = models.DateTimeField(default=None, blank=True, null=True)
+    filters = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Optional audience filters with countries/cohorts in and not_in lists",
+    )
 
     def clean(self) -> None:
-        utc_now = timezone.now()
-        others = self.__class__.objects.filter(
-            Q(expires_at=None) | Q(expires_at__gt=utc_now), original_plan=self.original_plan
-        )
+        if self.filters is None:
+            self.filters = {}
 
-        if self.pk:
-            others = others.exclude(pk=self.pk)
-
-        if others.exists():
-            raise forms.ValidationError("There is already an active plan offer for this plan")
-
+        validate_plan_offer_filters(self.filters, lang=getattr(self, "_lang", "en"))
         return super().clean()
 
     def save(self, *args, **kwargs) -> None:

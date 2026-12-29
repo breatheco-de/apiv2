@@ -26,7 +26,7 @@ Do **not** use for academy staff configuring LiteLLM vendors, credentials, or te
 
 2. **Check entitlement (optional but recommended).** Call `GET /v1/payments/me/service/consumable?service_slug=free-monthly-llm-budget`. Confirm `voids` contains an entry with slug `free-monthly-llm-budget` and `balance.unit > 0` (or `-1` for unlimited). If the user has a standalone grant, note `academy.id` from the consumable item — you need it for the `Academy` header in steps 4 and 5.
 
-3. **List keys and spend.** Call `GET /v1/provisioning/me/llm/keys`. Response is a **JSON array (not paginated)**. Read `token_id`, `spend`, `models`, `host`, `academy_id`, and `key_alias`. An empty array `[]` is normal before the first key is created — proceed to step 4 if the user wants a key.
+3. **List keys and spend.** Call `GET /v1/provisioning/me/llm/keys`. Response is a **JSON array (not paginated)**. Read `token_id`, `spend`, `models`, `models_detail` (for `mode`, e.g. `embedding`), `host`, `academy_id`, and `key_alias`. An empty array `[]` is normal before the first key is created — proceed to step 4 if the user wants a key.
 
 4. **Create a key.** Call `POST /v1/provisioning/me/llm/keys` with header **`Academy: <academy_id>`**. Optional body: `key_alias`, `plan_slug`. Save the returned **`key`** immediately — it is shown **only once**. Use `host` as the LiteLLM base URL for inference calls outside BreatheCode.
 
@@ -78,10 +78,15 @@ Send **`Accept-Language`** (e.g. `en`, `es`) to receive translated error message
     "host": "https://litellm.example.com",
     "vendor_name": "litellm",
     "metadata": {},
-    "models": ["groq/llama-3.1-8b-instant"]
+    "models": ["groq/llama-3.1-8b-instant"],
+    "models_detail": [
+      { "name": "groq/llama-3.1-8b-instant", "mode": "chat" }
+    ]
   }
 ]
 ```
+
+`models_detail` mirrors `models` with LiteLLM `mode` (`chat`, `embedding`, etc.). `mode` is `null` when the catalog has no match.
 
 **Create key — request (POST `/v1/provisioning/me/llm/keys`):**
 
@@ -103,6 +108,9 @@ Both fields are optional. If `key_alias` is omitted, the API uses the user's fir
   "name": "My Laptop",
   "created_at": "2026-01-03T00:00:00Z",
   "models": ["groq/llama-3.1-8b-instant"],
+  "models_detail": [
+    { "name": "groq/llama-3.1-8b-instant", "mode": "chat" }
+  ],
   "host": "https://litellm.example.com",
   "vendor_name": "LiteLLM"
 }

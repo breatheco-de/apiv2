@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 from capyc.rest_framework.exceptions import ValidationException
 
+from breathecode.admissions.models import CohortUser
 from breathecode.authenticate.models import ProfileAcademy, Role
 from breathecode.payments.actions import generate_active_users_bill, get_active_users_month_invoice
 from breathecode.payments.models import ActiveUsersBill, ActiveUsersBillItem, AcademyPaymentSettings
@@ -36,6 +37,13 @@ def _make_student_profiles(academy, users):
             academy=academy,
             defaults={"role": role, "email": user.email, "status": "ACTIVE"},
         )
+
+
+def _clear_source_macro_cohort(users):
+    """Mixer may fill source_macro_cohort; clear so attribution tests stay deterministic."""
+    if not isinstance(users, (list, tuple)):
+        users = [users]
+    CohortUser.objects.filter(user__in=users).update(source_macro_cohort=None)
 
 
 @pytest.mark.django_db
@@ -159,6 +167,7 @@ def test_generate_excludes_cohort_slug_patterns(database):
 
 @pytest.mark.django_db
 def test_generate_dedupes_across_cohorts(database):
+    """Unrelated cohorts: tie-break is lowest cohort id (same as pre-macro rule)."""
     model = database.create(
         user=1,
         academy=1,
@@ -190,12 +199,226 @@ def test_generate_dedupes_across_cohorts(database):
     bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
 
     assert bill.unique_user_count == 1
+    assert bill.total_amount == Decimal("10.00")
     assert bill.duplicate_user_count == 1
     assert "duplicate" in bill.notes.lower()
     items = list(bill.items.all())
     assert len(items) == 1
     assert items[0].cohort.slug == "cohort-a"
     assert items[0].user_count == 1
+
+
+@pytest.mark.django_db
+def test_generate_attributes_only_micro_to_micro(database):
+    model = database.create(
+        user=1,
+        academy=1,
+        city=1,
+        country=1,
+        cohort={"slug": "only-micro", "stage": "STARTED"},
+        cohort_user={
+            "role": "STUDENT",
+            "educational_status": "ACTIVE",
+            "finantial_status": "UP_TO_DATE",
+        },
+    )
+    _make_student_profiles(model.academy, [model.user])
+    _enable_billing(model.academy, price=10)
+    bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
+
+    assert bill.unique_user_count == 1
+    assert bill.total_amount == Decimal("10.00")
+    assert bill.items.count() == 1
+    assert bill.items.first().cohort.slug == "only-micro"
+
+
+@pytest.mark.django_db
+def test_generate_prefers_macro_over_related_micro(database):
+    """Micro has lower id than macro; without preference would land on micro — must prefer macro."""
+    model = database.create(
+        user=1,
+        academy=1,
+        city=1,
+        country=1,
+        cohort=[
+            {"slug": "micro-course", "stage": "STARTED"},
+            {"slug": "macro-course", "stage": "STARTED"},
+        ],
+        cohort_user=[
+            {
+                "user_id": 1,
+                "cohort_id": 1,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+            {
+                "user_id": 1,
+                "cohort_id": 2,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+        ],
+    )
+    micro, macro = model.cohort[0], model.cohort[1]
+    assert micro.id < macro.id
+    _clear_source_macro_cohort(model.user)
+    macro.micro_cohorts.set([micro])
+
+    _make_student_profiles(model.academy, [model.user])
+    _enable_billing(model.academy, price=10)
+    bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
+
+    assert bill.unique_user_count == 1
+    assert bill.total_amount == Decimal("10.00")
+    assert bill.duplicate_user_count == 1
+    items = list(bill.items.all())
+    assert len(items) == 1
+    assert items[0].cohort.slug == "macro-course"
+    assert items[0].user_ids == [model.user.id]
+
+
+@pytest.mark.django_db
+def test_generate_prefers_macro_via_source_macro_cohort(database):
+    """Link only via source_macro_cohort (no M2M) still prefers billable macro."""
+    model = database.create(
+        user=1,
+        academy=1,
+        city=1,
+        country=1,
+        cohort=[
+            {"slug": "micro-sourced", "stage": "STARTED"},
+            {"slug": "macro-sourced", "stage": "STARTED"},
+        ],
+        cohort_user=[
+            {
+                "user_id": 1,
+                "cohort_id": 1,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+            {
+                "user_id": 1,
+                "cohort_id": 2,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+        ],
+    )
+    micro, macro = model.cohort[0], model.cohort[1]
+    _clear_source_macro_cohort(model.user)
+    micro_cu = CohortUser.objects.get(user=model.user, cohort=micro)
+    micro_cu.source_macro_cohort = macro
+    micro_cu.save(update_fields=["source_macro_cohort"])
+
+    _make_student_profiles(model.academy, [model.user])
+    _enable_billing(model.academy, price=10)
+    bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
+
+    assert bill.unique_user_count == 1
+    assert bill.total_amount == Decimal("10.00")
+    assert bill.items.first().cohort.slug == "macro-sourced"
+
+
+@pytest.mark.django_db
+def test_generate_late_macro_attributes_to_billable_micro(database):
+    """Macro LATE is not billable → attribute to micro; still count the student once."""
+    model = database.create(
+        user=1,
+        academy=1,
+        city=1,
+        country=1,
+        cohort=[
+            {"slug": "micro-ok", "stage": "STARTED"},
+            {"slug": "macro-late", "stage": "STARTED"},
+        ],
+        cohort_user=[
+            {
+                "user_id": 1,
+                "cohort_id": 1,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+            {
+                "user_id": 1,
+                "cohort_id": 2,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "LATE",
+            },
+        ],
+    )
+    micro, macro = model.cohort[0], model.cohort[1]
+    _clear_source_macro_cohort(model.user)
+    macro.micro_cohorts.set([micro])
+
+    _make_student_profiles(model.academy, [model.user])
+    _enable_billing(model.academy, price=10)
+    bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
+
+    assert bill.unique_user_count == 1
+    assert bill.total_amount == Decimal("10.00")
+    assert bill.duplicate_user_count == 0
+    assert bill.items.count() == 1
+    assert bill.items.first().cohort.slug == "micro-ok"
+
+
+@pytest.mark.django_db
+def test_generate_macro_preference_keeps_same_totals_as_lowest_id_set(database):
+    """Same billable set → same unique/amount whether attributed to micro or macro."""
+    model = database.create(
+        user=2,
+        academy=1,
+        city=1,
+        country=1,
+        cohort=[
+            {"slug": "micro-a", "stage": "STARTED"},
+            {"slug": "macro-b", "stage": "STARTED"},
+            {"slug": "solo-c", "stage": "STARTED"},
+        ],
+        cohort_user=[
+            {
+                "user_id": 1,
+                "cohort_id": 1,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+            {
+                "user_id": 1,
+                "cohort_id": 2,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+            {
+                "user_id": 2,
+                "cohort_id": 3,
+                "role": "STUDENT",
+                "educational_status": "ACTIVE",
+                "finantial_status": "UP_TO_DATE",
+            },
+        ],
+    )
+    micro, macro = model.cohort[0], model.cohort[1]
+    _clear_source_macro_cohort(model.user)
+    macro.micro_cohorts.set([micro])
+
+    _make_student_profiles(model.academy, model.user)
+    _enable_billing(model.academy, price=7)
+    bill = generate_active_users_bill(model.academy, billing_date=date(2026, 8, 7))
+
+    assert bill.unique_user_count == 2
+    assert bill.total_amount == Decimal("14.00")
+    items_by_slug = {i.cohort.slug: i for i in bill.items.all()}
+    assert "macro-b" in items_by_slug
+    assert "solo-c" in items_by_slug
+    assert "micro-a" not in items_by_slug
+    assert sum(i.user_count for i in bill.items.all()) == 2
 
 
 @pytest.mark.django_db

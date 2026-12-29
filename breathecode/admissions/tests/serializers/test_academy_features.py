@@ -11,3 +11,9 @@ def test_default_academy_features_include_public_portal_disabled_by_default():
         "interactive_coding_tutorials": {"enabled": False},
         "technology": {"enabled": False},
     }
+
+
+def test_default_academy_features_navigation_show_dynamic_courses_disabled_by_default():
+    features = default_academy_features()
+
+    assert features["navigation"]["show_dynamic_courses"] is False

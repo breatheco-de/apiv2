@@ -271,6 +271,26 @@ class LiteLLMClient:
 
         return resp.json()
 
+    def get_model_info(self, timeout: float = 10.0) -> Dict[str, Any]:
+        """
+        Fetch the LiteLLM model catalog (includes ``model_info.mode``).
+
+        Endpoint: GET /model/info
+        Returns the raw JSON, typically ``{"data": [{"model_name": "...", "model_info": {...}, ...}]}``.
+        """
+        url = f"{self.base_url.rstrip('/')}/model/info"
+
+        try:
+            resp = requests.get(url, headers=self.headers, timeout=timeout)
+        except requests.RequestException as exc:
+            raise LiteLLMError(f"Error calling LiteLLM to get model info: {exc}") from exc
+
+        if resp.status_code >= 400:
+            message = self._extract_error_message(resp)
+            raise LiteLLMError(f"Failed to get LiteLLM model info ({resp.status_code}): {message}")
+
+        return resp.json()
+
     def update_team_member(
         self,
         team_id: str,

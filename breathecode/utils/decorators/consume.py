@@ -92,7 +92,8 @@ def render_message(
 
 def render_html_error(request, kwargs, service, e):
     from breathecode.events.models import Event
-    from breathecode.payments.models import PlanFinancing, PlanOffer, Subscription
+    from breathecode.payments.actions import user_has_matching_plan_offers
+    from breathecode.payments.models import PlanFinancing, Subscription
 
     token = None
     if "token" in kwargs and kwargs["token"] is not None:
@@ -119,7 +120,6 @@ def render_html_error(request, kwargs, service, e):
     plan_financing = None
     mentorship_service_set = None
     event_type_set = None
-    plan_offer = None
     user_plan = None
 
     if service == "join_mentorship":
@@ -153,14 +153,9 @@ def render_html_error(request, kwargs, service, e):
                 event_type_set = plan_financing.selected_event_type_set.slug
                 user_plan = plan_financing.plans.first()
 
-    if user_plan:
-        plan_offer = PlanOffer.objects.filter(original_plan__slug=user_plan.slug).first()
-
-    if plan_offer is not None:
+    if user_plan and user_has_matching_plan_offers(user_plan, request.user):
         renovate_consumables["btn_label"] = "Get more consumables"
-        renovate_consumables["btn_url"] = (
-            f"https://4geeks.com/checkout?plan={plan_offer.suggested_plan.slug}&token={token}"
-        )
+        renovate_consumables["btn_url"] = f"https://4geeks.com/pricing?plan={user_plan.slug}&token={token}"
     elif subscription is not None or plan_financing is not None:
         renovate_consumables["btn_label"] = "Get more consumables"
         if service == "join_mentorship":

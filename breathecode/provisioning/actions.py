@@ -115,9 +115,27 @@ def iter_plan_financing_services_with_deprovisioner(plan_financing: PlanFinancin
             yield service
 
 
-def iter_plan_financing_services_with_power_off(plan_financing: PlanFinancing):
-    """Plan services that already have a ``@service_power_off`` handler."""
-    seen: set[int] = set()
+def iter_plan_financing_services_with_power_off(plan_financing: PlanFinancing, services=None):
+    """
+    Services with a ``@service_power_off`` handler.
+
+    If ``services`` is given, filter that iterable. Otherwise walk the plan catalog.
+    """
+    if services is not None:
+        seen: set[int] = set()
+        for service in services:
+            slug = getattr(service, "slug", None)
+            service_id = getattr(service, "id", None)
+            if not slug or not get_service_power_off(slug):
+                continue
+            if service_id in seen:
+                continue
+            if service_id is not None:
+                seen.add(service_id)
+            yield service
+        return
+
+    seen = set()
     for plan in plan_financing.plans.all():
         for plan_service_item in PlanServiceItem.objects.select_related("service_item__service").filter(plan=plan):
             service = plan_service_item.service_item.service
@@ -128,6 +146,83 @@ def iter_plan_financing_services_with_power_off(plan_financing: PlanFinancing):
                 continue
             seen.add(service.id)
             yield service
+
+
+def plan_financing_has_service_consumable(plan_financing: PlanFinancing, service) -> bool:
+    """
+    Whether this financing has (or ever had) a consumable row for ``service``.
+
+    Historical evidence only (ignores ``valid_until`` / balance). Used at
+    power_off/teardown execute time; handlers already no-op without a live resource.
+    """
+    service_id = getattr(service, "id", None)
+    if not plan_financing or not service_id:
+        return False
+    return Consumable.objects.filter(
+        plan_financing_id=plan_financing.id,
+        service_item__service_id=service_id,
+    ).exists()
+
+
+def plan_financing_has_service_consumable_and_resource(plan_financing: PlanFinancing, service) -> bool:
+    """
+    Whether this financing should schedule/notify about ``service``.
+
+    Requires a historical consumable on the PF, plus a live resource when that
+    matters for student-facing copy / whether to enqueue work:
+
+    - ``vps_server``: PENDING/PROVISIONING/ACTIVE ``ProvisioningVPS`` for this PF
+    - ``llm-budget``: PENDING/ACTIVE ``ProvisioningLLM`` for the user in this academy
+    """
+    if not plan_financing_has_service_consumable(plan_financing, service):
+        return False
+
+    slug = getattr(service, "slug", None) or ""
+    if slug == "vps_server":
+        return ProvisioningVPS.objects.filter(
+            consumed_consumable__plan_financing_id=plan_financing.id,
+            status__in=[
+                ProvisioningVPS.VPS_STATUS_PENDING,
+                ProvisioningVPS.VPS_STATUS_PROVISIONING,
+                ProvisioningVPS.VPS_STATUS_ACTIVE,
+            ],
+        ).exists()
+    if slug == "llm-budget":
+        academy_id = getattr(plan_financing, "academy_id", None)
+        user_id = getattr(plan_financing, "user_id", None)
+        if not academy_id or not user_id:
+            return False
+        return ProvisioningLLM.objects.filter(
+            user_id=user_id,
+            academy_id=academy_id,
+            status__in=[
+                ProvisioningLLM.STATUS_PENDING,
+                ProvisioningLLM.STATUS_ACTIVE,
+            ],
+        ).exists()
+    return True
+
+
+def filter_services_for_deprovision_email(plan_financing: PlanFinancing, services):
+    """
+    Drop academy-shared services still covered by another entitlement (check 1).
+
+    ``vps_server`` is PF-scoped: keep it in the email even if another plan still
+    grants VPS. Every other deprovisioner service is treated as academy-shared.
+    """
+    academy_id = getattr(plan_financing, "academy_id", None)
+    user = getattr(plan_financing, "user", None)
+    if not academy_id or user is None:
+        return list(services)
+
+    filtered = []
+    for service in services:
+        slug = getattr(service, "slug", None) or ""
+        # VPS is tied to this financing's machines; LLM/Copilot/etc. are academy-wide.
+        if slug != "vps_server" and user_has_service_entitlement_in_academy(user, service, academy_id):
+            continue
+        filtered.append(service)
+    return filtered
 
 
 _DEPROVISION_SERVICE_LABELS = {
@@ -2062,9 +2157,7 @@ def power_off_vps_server(user_id: int, context: dict | None = None, **_: Any):
         ProvisioningVPS.VPS_STATUS_PROVISIONING,
         ProvisioningVPS.VPS_STATUS_ACTIVE,
     ]
-    vps_qs = ProvisioningVPS.objects.filter(user_id=user_id, status__in=statuses).select_related(
-        "vendor", "academy"
-    )
+    vps_qs = ProvisioningVPS.objects.filter(user_id=user_id, status__in=statuses).select_related("vendor", "academy")
     if academy_id:
         vps_qs = vps_qs.filter(academy_id=academy_id)
     if subscription_id is not None:

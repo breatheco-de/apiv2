@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 import breathecode.activity.tasks as tasks_activity
-from breathecode.admissions.models import Academy, Cohort
+from breathecode.admissions.models import Academy, Cohort, CohortUser
 from breathecode.authenticate.actions import get_academy_from_body, get_user_language, get_user_settings
 from breathecode.commission.tasks import register_referral_from_invoice
 from breathecode.events.models import EventType
@@ -46,6 +46,7 @@ from breathecode.payments.actions import (
     get_discounted_price,
     get_plan_financing_option,
     max_coupons_allowed,
+    plan_offer_matches_filters,
     process_refund,
     process_refund_record_external,
     validate_payment_method_for_checkout,
@@ -2725,7 +2726,11 @@ class AcademySubscriptionView(APIView):
 
         if subscription_id:
             item = (
-                Subscription.objects.filter(Q(valid_until__gte=now) | Q(valid_until=None), id=subscription_id)
+                Subscription.objects.filter(
+                    Q(valid_until__gte=now) | Q(valid_until=None),
+                    id=subscription_id,
+                    academy_id=academy_id,
+                )
                 .exclude(status="DEPRECATED")
                 .exclude(status="PAYMENT_ISSUE")
                 .exclude(status="ERROR")
@@ -2745,7 +2750,7 @@ class AcademySubscriptionView(APIView):
             serializer = GetSubscriptionSerializer(item, many=False)
             return handler.response(serializer.data)
 
-        items = Subscription.objects.filter(Q(valid_until__gte=now) | Q(valid_until=None))
+        items = Subscription.objects.filter(Q(valid_until__gte=now) | Q(valid_until=None), academy_id=academy_id)
 
         if status := request.GET.get("status"):
             items = items.filter(status__in=status.split(","))
@@ -2804,7 +2809,9 @@ class AcademySubscriptionView(APIView):
     def put(self, request, subscription_id, academy_id=None):
         lang = get_user_language(request)
 
-        if not (subscription := Subscription.objects.filter(id=subscription_id).first()):
+        if not (
+            subscription := Subscription.objects.filter(id=subscription_id, academy_id=academy_id).first()
+        ):
             raise ValidationException(
                 translation(lang, en="Subscription not found", es="No existe la suscripción", slug="not-found"),
                 code=404,
@@ -2860,7 +2867,7 @@ class AcademyPlanFinancingView(APIView):
 
         if financing_id:
             item = (
-                PlanFinancing.objects.filter(id=financing_id)
+                PlanFinancing.objects.filter(id=financing_id, academy_id=academy_id)
                 .annotate(fulfilled_invoices_count=Count("invoices", filter=Q(invoices__status="FULFILLED")))
                 .filter(
                     Q(valid_until__gte=now)
@@ -2887,7 +2894,10 @@ class AcademyPlanFinancingView(APIView):
             PlanFinancing.objects.select_related("user", "plan", "currency")
             .prefetch_related("invoices")
             .annotate(fulfilled_invoices_count=Count("invoices", filter=Q(invoices__status="FULFILLED")))
-            .filter(Q(valid_until__gte=now) | Q(fulfilled_invoices_count__gte=F("how_many_installments")))
+            .filter(
+                Q(valid_until__gte=now) | Q(fulfilled_invoices_count__gte=F("how_many_installments")),
+                academy_id=academy_id,
+            )
         )
 
         if user_id := request.GET.get("users"):
@@ -2932,7 +2942,7 @@ class AcademyPlanFinancingView(APIView):
                 code=400,
             )
 
-        financing = PlanFinancing.objects.filter(id=financing_id).first()
+        financing = PlanFinancing.objects.filter(id=financing_id, academy_id=academy_id).first()
 
         if not financing:
             raise ValidationException(
@@ -4327,7 +4337,7 @@ class AppCancelConsumptionView(CancelConsumptionView):
 
 class PlanOfferView(APIView):
     permission_classes = [AllowAny]
-    extensions = APIViewExtensions(cache=PlanOfferCache, sort="-id", paginate=True)
+    extensions = APIViewExtensions(cache=PlanOfferCache, cache_per_user=True, sort="-id", paginate=True)
 
     def get_lookup(self, key, value):
         args = ()
@@ -4381,11 +4391,25 @@ class PlanOfferView(APIView):
         if like := request.GET.get("like"):
             items = self.filter_by_original_plan_like(items, like)
 
-        items = items.distinct()
+        country_code = request.GET.get("country_code")
+        cohort_slugs = []
+        if request.user and request.user.is_authenticated:
+            cohort_slugs = list(
+                CohortUser.objects.filter(user=request.user).values_list("cohort__slug", flat=True)
+            )
+        matching_ids = [
+            offer.id
+            for offer in items.distinct()
+            if plan_offer_matches_filters(
+                offer,
+                country_code=country_code or "",
+                cohort_slugs=cohort_slugs,
+            )
+        ]
+        items = PlanOffer.objects.filter(id__in=matching_ids)
         items = handler.queryset(items)
         items = items.annotate(lang=Value(lang, output_field=CharField()))
 
-        country_code = request.GET.get("country_code")
         serializer = GetPlanOfferSerializer(items, many=True, context={"country_code": country_code})
 
         return handler.response(serializer.data)

@@ -110,6 +110,7 @@ Returns keys visible for the authenticated user across academies that have LiteL
 - Collects `keys` and deduplicates by `token_id`.
 - Attaches the same `member_budget` (`spend`, `max`, `remaining`, `currency`) to every key in the academy, read from LiteLLM `GET /team/info` (`team_memberships[]`).
 - Resolves `models` per key using priority: `key.models` -> `user_info.models` -> `team.models`.
+- Builds `models_detail` by enriching those ids with `mode` from LiteLLM `GET /model/info` (`model_info.mode`). Missing catalog matches yield `mode: null`.
 
 **Response (200)**
 
@@ -127,7 +128,10 @@ Returns keys visible for the authenticated user across academies that have LiteL
     },
     "created_at": "2026-03-21T14:11:00Z",
     "academy_id": 1,
-    "models": ["groq/llama-3.1-8b-instant"]
+    "models": ["groq/llama-3.1-8b-instant"],
+    "models_detail": [
+      { "name": "groq/llama-3.1-8b-instant", "mode": "chat" }
+    ]
   }
 ]
 ```
@@ -178,7 +182,13 @@ Creates a new API key in LiteLLM for the authenticated user.
   "id": "tok_abc123",
   "key": "sk-plaintext-key",
   "name": "My local key",
-  "created_at": "2026-03-21T14:13:00Z"
+  "created_at": "2026-03-21T14:13:00Z",
+  "models": ["groq/llama-3.1-8b-instant"],
+  "models_detail": [
+    { "name": "groq/llama-3.1-8b-instant", "mode": "chat" }
+  ],
+  "host": "https://llm.4geeks.ai",
+  "vendor_name": "litellm"
 }
 ```
 
@@ -374,6 +384,7 @@ Reference:
 Main methods in `breathecode/services/litellm/client.py`:
 
 - `get_team_info(team_id)` — `GET /team/info?team_id=` (`team_memberships[].spend`, tpm/rpm templates)
+- `get_model_info()` — `GET /model/info` (catalog with `model_info.mode` for `models_detail`)
 - `update_team_member(team_id, user_id, max_budget_in_team, *, budget_duration=None, tpm_limit, rpm_limit)` — `POST /team/member_update` (Team Member Budget)
 - `create_api_key(external_user_id, name)` — `duration: "30d"` on keys (unchanged)
 - `delete_api_keys(user_id, token_ids)`
@@ -382,7 +393,7 @@ Main methods in `breathecode/services/litellm/client.py`:
 - `add_user_to_team(team_id, user_ids)`
 - `delete_user(user_ids)`
 
-These are thin wrappers around LiteLLM proxy endpoints (`/key/generate`, `/key/delete`, `/user/info`, `/user/new`, `/user/delete`).
+These are thin wrappers around LiteLLM proxy endpoints (`/key/generate`, `/key/delete`, `/user/info`, `/user/new`, `/user/delete`, `/model/info`).
 
 LiteLLM vendor settings now require `team_id` (`vendor_settings.team_id`) so users can be assigned to the selected team when ensured/created.
 

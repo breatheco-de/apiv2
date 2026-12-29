@@ -20,6 +20,7 @@ from django.core.exceptions import ValidationError
 from django.core.handlers.wsgi import WSGIRequest
 from django.db import transaction
 from django.db.models import F, Q, QuerySet, Sum
+
 from django.http import HttpRequest
 from django.utils import timezone
 from django_redis import get_redis_connection
@@ -76,10 +77,12 @@ from .models import (
     Invoice,
     MentorshipServiceSet,
     PaymentMethod,
+    PLAN_OFFER_FILTER_OPERATORS,
     Plan,
     PlanFinancing,
     PlanFinancingSeat,
     PlanFinancingTeam,
+    PlanOffer,
     PlanServiceItem,
     ProofOfPayment,
     Service,
@@ -404,6 +407,7 @@ def schedule_plan_financing_third_party_deprovision(plan_financing: PlanFinancin
         get_power_off_grace_days,
         iter_plan_financing_services_with_deprovisioner,
         iter_plan_financing_services_with_power_off,
+        plan_financing_has_service_consumable_and_resource,
     )
     from breathecode.provisioning.tasks import (
         deprovision_plan_financing_third_party,
@@ -417,7 +421,12 @@ def schedule_plan_financing_third_party_deprovision(plan_financing: PlanFinancin
     if run_at is None:
         return
 
-    if not any(iter_plan_financing_services_with_deprovisioner(plan_financing)):
+    services = [
+        service
+        for service in iter_plan_financing_services_with_deprovisioner(plan_financing)
+        if plan_financing_has_service_consumable_and_resource(plan_financing, service)
+    ]
+    if not services:
         return
 
     plan_financing_id = plan_financing.id
@@ -444,7 +453,7 @@ def schedule_plan_financing_third_party_deprovision(plan_financing: PlanFinancin
 
     if (
         power_off_at is not None
-        and any(iter_plan_financing_services_with_power_off(plan_financing))
+        and any(iter_plan_financing_services_with_power_off(plan_financing, services=services))
         and not _task_already_scheduled_or_done(power_off_plan_financing_third_party, plan_financing_id)
     ):
         power_off_eta = _eta_for_schedule_at(power_off_at, utc_now)
@@ -570,14 +579,18 @@ def align_consumer_vps_stock_with_active_machines(consumable: Consumable) -> Non
     ):
         return
 
-    user = current_consumable.user or (
-        current_consumable.subscription_seat.user
-        if current_consumable.subscription_seat_id and current_consumable.subscription_seat.user_id
-        else None
-    ) or (
-        current_consumable.plan_financing_seat.user
-        if current_consumable.plan_financing_seat_id and current_consumable.plan_financing_seat.user_id
-        else None
+    user = (
+        current_consumable.user
+        or (
+            current_consumable.subscription_seat.user
+            if current_consumable.subscription_seat_id and current_consumable.subscription_seat.user_id
+            else None
+        )
+        or (
+            current_consumable.plan_financing_seat.user
+            if current_consumable.plan_financing_seat_id and current_consumable.plan_financing_seat.user_id
+            else None
+        )
     )
     if not user:
         return
@@ -591,16 +604,16 @@ def align_consumer_vps_stock_with_active_machines(consumable: Consumable) -> Non
         consumer_extra.update(billing_scope)
 
     vps_scope_kwargs = (
-        {f"consumed_consumable__{key}": value for key, value in billing_scope.items()}
-        if billing_scope
-        else {}
+        {f"consumed_consumable__{key}": value for key, value in billing_scope.items()} if billing_scope else {}
     )
 
     credit_sum = Consumable.list(
         user=user_id,
         include_zero_balance=False,
         extra=consumer_extra,
-    ).aggregate(total_units=Sum("how_many"))["total_units"]
+    ).aggregate(
+        total_units=Sum("how_many")
+    )["total_units"]
 
     total_credits = int(credit_sum or 0)
     active_machine_count = ProvisioningVPS.objects.filter(
@@ -684,9 +697,7 @@ def sync_llm_member_budget_to_llm_provider(
 
     external_user_id = provisioning_llm.external_user_id
     if not external_user_id:
-        _skip_budget_sync(
-            f"LLM budget sync skipped: ProvisioningLLM {provisioning_llm.id} has no external_user_id"
-        )
+        _skip_budget_sync(f"LLM budget sync skipped: ProvisioningLLM {provisioning_llm.id} has no external_user_id")
         return
 
     if provisioning_llm.litellm_team_id and provisioning_llm.litellm_team_id != team_id:
@@ -711,7 +722,7 @@ def sync_llm_member_budget_to_llm_provider(
             break
     if membership is None:
         is_team_member = False
-        for row in ((team_data.get("team_info") or {}).get("members_with_roles") or []):
+        for row in (team_data.get("team_info") or {}).get("members_with_roles") or []:
             if isinstance(row, dict) and row.get("user_id") == external_user_id:
                 is_team_member = True
                 break
@@ -751,14 +762,10 @@ def sync_llm_member_budget_to_llm_provider(
             | Q(plan_financing_seat__team__financing__academy_id=academy_id)
         )
         .filter(
-            Q(subscription__isnull=False)
-            & (Q(valid_until__isnull=True) | Q(valid_until__gt=sub_cutoff))
-            | Q(subscription_seat__isnull=False)
-            & (Q(valid_until__isnull=True) | Q(valid_until__gt=sub_cutoff))
-            | Q(plan_financing__isnull=False)
-            & (Q(valid_until__isnull=True) | Q(valid_until__gt=pf_cutoff))
-            | Q(plan_financing_seat__isnull=False)
-            & (Q(valid_until__isnull=True) | Q(valid_until__gt=pf_cutoff))
+            Q(subscription__isnull=False) & (Q(valid_until__isnull=True) | Q(valid_until__gt=sub_cutoff))
+            | Q(subscription_seat__isnull=False) & (Q(valid_until__isnull=True) | Q(valid_until__gt=sub_cutoff))
+            | Q(plan_financing__isnull=False) & (Q(valid_until__isnull=True) | Q(valid_until__gt=pf_cutoff))
+            | Q(plan_financing_seat__isnull=False) & (Q(valid_until__isnull=True) | Q(valid_until__gt=pf_cutoff))
             | Q(standalone_invoice__isnull=False)
         )
         .aggregate(total=Sum("how_many"))["total"]
@@ -842,14 +849,18 @@ def align_llm_member_budget_with_consumables(consumable: Consumable) -> None:
     if not current_consumable or current_consumable.service_item.service.consumer != Service.Consumer.LLM_BUDGET:
         return
 
-    user = current_consumable.user or (
-        current_consumable.subscription_seat.user
-        if current_consumable.subscription_seat_id and current_consumable.subscription_seat.user_id
-        else None
-    ) or (
-        current_consumable.plan_financing_seat.user
-        if current_consumable.plan_financing_seat_id and current_consumable.plan_financing_seat.user_id
-        else None
+    user = (
+        current_consumable.user
+        or (
+            current_consumable.subscription_seat.user
+            if current_consumable.subscription_seat_id and current_consumable.subscription_seat.user_id
+            else None
+        )
+        or (
+            current_consumable.plan_financing_seat.user
+            if current_consumable.plan_financing_seat_id and current_consumable.plan_financing_seat.user_id
+            else None
+        )
     )
     if not user:
         return
@@ -942,9 +953,7 @@ def align_llm_member_budget_with_consumables(consumable: Consumable) -> None:
         )
 
 
-def reschedule_billing_tasks(
-    *, subscription_id: int | None = None, plan_financing_id: int | None = None
-) -> None:
+def reschedule_billing_tasks(*, subscription_id: int | None = None, plan_financing_id: int | None = None) -> None:
     """
     After ``Subscription`` or ``PlanFinancing`` ``next_payment_at`` changes (e.g. manual deposit,
     VPS / third-party billing alignment), cancel future PENDING ``ScheduledTask`` rows for charge
@@ -973,7 +982,7 @@ def reschedule_billing_tasks(
 
         if early_renewal_window_days > 0:
             notify_at = subscription.next_payment_at - timedelta(days=early_renewal_window_days)
-            
+
             if notify_at > utc_now:
                 notify_eta = _eta_for_schedule_at(notify_at, utc_now)
                 schedule_task(tasks.notify_subscription_renewal, notify_eta).call(subscription_id)
@@ -2320,7 +2329,11 @@ def check_scheduler_renewal_issues(scheduler, utc_now):
             issues.append(f"Subscription {sub.id} is expired (valid_until: {sub.valid_until})")
         if sub.next_payment_at < utc_now:
             issues.append(f"Subscription {sub.id} needs to be paid (next_payment_at: {sub.next_payment_at})")
-        if sub.status in (Subscription.Status.DEPRECATED, Subscription.Status.EXPIRED, Subscription.Status.PAYMENT_ISSUE):
+        if sub.status in (
+            Subscription.Status.DEPRECATED,
+            Subscription.Status.EXPIRED,
+            Subscription.Status.PAYMENT_ISSUE,
+        ):
             issues.append(f"Subscription {sub.id} has invalid status: {sub.status}")
         if scheduler.plan_handler.handler:
             si = scheduler.plan_handler.handler.service_item
@@ -2329,7 +2342,9 @@ def check_scheduler_renewal_issues(scheduler, utc_now):
             if si.service.type != "VOID":
                 key = si.service.type.lower()
                 if not getattr(sub, f"selected_{key}", None):
-                    issues.append(f"Subscription has no linked resource for service {si.service.slug} (type: {si.service.type})")
+                    issues.append(
+                        f"Subscription has no linked resource for service {si.service.slug} (type: {si.service.type})"
+                    )
 
     elif scheduler.plan_handler and scheduler.plan_handler.plan_financing_id:
         pf = (
@@ -2345,14 +2360,16 @@ def check_scheduler_renewal_issues(scheduler, utc_now):
                 issues.append(f"Plan financing {pf.id} is expired (plan_expires_at: {pf.plan_expires_at})")
             if pf.status == PlanFinancing.Status.ACTIVE and pf.next_payment_at < utc_now:
                 issues.append(f"Plan financing {pf.id} needs to be paid (next_payment_at: {pf.next_payment_at})")
-            if pf.status in (PlanFinancing.Status.CANCELLED, PlanFinancing.Status.DEPRECATED, PlanFinancing.Status.EXPIRED):
+            if pf.status in (
+                PlanFinancing.Status.CANCELLED,
+                PlanFinancing.Status.DEPRECATED,
+                PlanFinancing.Status.EXPIRED,
+            ):
                 issues.append(f"Plan financing {pf.id} has invalid status: {pf.status}")
             if scheduler.plan_handler.handler:
                 si = scheduler.plan_handler.handler.service_item
                 if not si.is_renewable:
-                    issues.append(
-                        f"Service item {si.id} is not renewable; first consumable may still be created."
-                    )
+                    issues.append(f"Service item {si.id} is not renewable; first consumable may still be created.")
                 if si.service.type != "VOID":
                     key = si.service.type.lower()
                     if not getattr(pf, f"selected_{key}", None):
@@ -2374,15 +2391,17 @@ def check_scheduler_renewal_issues(scheduler, utc_now):
             issues.append(f"Subscription {sub.id} is expired (valid_until: {sub.valid_until})")
         if sub.next_payment_at < utc_now:
             issues.append(f"Subscription {sub.id} needs to be paid (next_payment_at: {sub.next_payment_at})")
-        if sub.status in (Subscription.Status.DEPRECATED, Subscription.Status.EXPIRED, Subscription.Status.PAYMENT_ISSUE):
+        if sub.status in (
+            Subscription.Status.DEPRECATED,
+            Subscription.Status.EXPIRED,
+            Subscription.Status.PAYMENT_ISSUE,
+        ):
             issues.append(f"Subscription {sub.id} has invalid status: {sub.status}")
     else:
         issues.append("Scheduler has no plan_handler or subscription_handler")
 
     if scheduler.valid_until and scheduler.valid_until > utc_now:
-        issues.append(
-            f"Scheduler does not need renewal yet (valid_until={scheduler.valid_until} > now)"
-        )
+        issues.append(f"Scheduler does not need renewal yet (valid_until={scheduler.valid_until} > now)")
 
     return issues
 
@@ -2475,18 +2494,18 @@ def get_service_stock_status_for_user(
             v = c.valid_until
             if v:
                 v = re.sub(r"\+00:00$", "Z", v.replace(tzinfo=UTC).isoformat())
-            consumables_sample.append({
-                "id": c.id,
-                "how_many": c.how_many,
-                "valid_until": v,
-                "user_id": c.user_id,
-            })
+            consumables_sample.append(
+                {
+                    "id": c.id,
+                    "how_many": c.how_many,
+                    "valid_until": v,
+                    "user_id": c.user_id,
+                }
+            )
 
         scheduler_valid_until = s.valid_until
         if scheduler_valid_until:
-            scheduler_valid_until = re.sub(
-                r"\+00:00$", "Z", scheduler_valid_until.replace(tzinfo=UTC).isoformat()
-            )
+            scheduler_valid_until = re.sub(r"\+00:00$", "Z", scheduler_valid_until.replace(tzinfo=UTC).isoformat())
 
         seat_id = None
         if s.subscription_seat_id:
@@ -2494,22 +2513,24 @@ def get_service_stock_status_for_user(
         elif s.plan_financing_seat_id:
             seat_id = s.plan_financing_seat_id
 
-        schedulers_payload.append({
-            "id": s.id,
-            "source_type": source_type,
-            "source_id": source_id,
-            "seat_id": seat_id,
-            "service": service_item.service.slug if service_item else None,
-            "service_item_id": service_item.id if service_item else None,
-            "renew_at": getattr(service_item, "renew_at", None) if service_item else None,
-            "renew_at_unit": getattr(service_item, "renew_at_unit", None) if service_item else None,
-            "is_renewable": getattr(service_item, "is_renewable", None) if service_item else None,
-            "scheduler_valid_until": scheduler_valid_until,
-            "resource_linked": resource_linked,
-            "consumables_count": s.consumables.count(),
-            "consumables_sample": consumables_sample,
-            "issues": check_scheduler_renewal_issues(s, utc_now),
-        })
+        schedulers_payload.append(
+            {
+                "id": s.id,
+                "source_type": source_type,
+                "source_id": source_id,
+                "seat_id": seat_id,
+                "service": service_item.service.slug if service_item else None,
+                "service_item_id": service_item.id if service_item else None,
+                "renew_at": getattr(service_item, "renew_at", None) if service_item else None,
+                "renew_at_unit": getattr(service_item, "renew_at_unit", None) if service_item else None,
+                "is_renewable": getattr(service_item, "is_renewable", None) if service_item else None,
+                "scheduler_valid_until": scheduler_valid_until,
+                "resource_linked": resource_linked,
+                "consumables_count": s.consumables.count(),
+                "consumables_sample": consumables_sample,
+                "issues": check_scheduler_renewal_issues(s, utc_now),
+            }
+        )
 
     if not schedulers_payload and not (
         Subscription.objects.filter(user_id=user_id, academy_id=academy_id).exists()
@@ -2518,8 +2539,7 @@ def get_service_stock_status_for_user(
         from breathecode.payments.models import SubscriptionSeat, PlanFinancingSeat
 
         has_seat = (
-            SubscriptionSeat.objects.filter(user_id=user_id, billing_team__subscription__academy_id=academy_id)
-            .exists()
+            SubscriptionSeat.objects.filter(user_id=user_id, billing_team__subscription__academy_id=academy_id).exists()
             or PlanFinancingSeat.objects.filter(user_id=user_id, team__financing__academy_id=academy_id).exists()
         )
         if not has_seat:
@@ -2815,9 +2835,7 @@ def resolve_plan_regeneration_service_ids(*, plan_id: int, services: Any, lang: 
     service_ids = list(dict.fromkeys(service_ids))
 
     plan_service_ids = set(
-        PlanServiceItem.objects.filter(plan_id=plan_id)
-        .values_list("service_item__service_id", flat=True)
-        .distinct()
+        PlanServiceItem.objects.filter(plan_id=plan_id).values_list("service_item__service_id", flat=True).distinct()
     )
     if not plan_service_ids:
         raise ValidationException(
@@ -2915,21 +2933,21 @@ DEFAULT_COUPON_STATS_CONFIG = {
 def get_coupon_stats_config(academy_id: Optional[int] = None) -> dict:
     """
     Get coupon statistics configuration for an academy.
-    
+
     Merges academy-specific feature_flags.coupons with defaults.
     Academy values override defaults, missing values use defaults.
-    
+
     Args:
         academy_id: Optional academy ID. If None, returns defaults only.
-    
+
     Returns:
         dict: Merged configuration dictionary with coupon stats settings.
     """
     config = DEFAULT_COUPON_STATS_CONFIG.copy()
-    
+
     if academy_id is None:
         return config
-    
+
     try:
         payment_settings = AcademyPaymentSettings.objects.filter(academy_id=academy_id).first()
         if payment_settings and payment_settings.feature_flags:
@@ -2940,7 +2958,7 @@ def get_coupon_stats_config(academy_id: Optional[int] = None) -> dict:
     except Exception:
         # If there's any error, return defaults
         pass
-    
+
     return config
 
 
@@ -3208,11 +3226,15 @@ def resolve_payment_method_for_staff(
 ) -> PaymentMethod:
     """Resolve payment_method from data; must exist and belong to academy or global. When allow_card_and_crypto=False, raise if card or crypto."""
     payment_method = data.get("payment_method")
-    if not payment_method or (
-        payment_method := PaymentMethod.objects.filter(
-            Q(academy__id=academy_id) | Q(academy__isnull=True), id=payment_method
-        ).first()
-    ) is None:
+    if (
+        not payment_method
+        or (
+            payment_method := PaymentMethod.objects.filter(
+                Q(academy__id=academy_id) | Q(academy__isnull=True), id=payment_method
+            ).first()
+        )
+        is None
+    ):
         raise ValidationException(
             translation(
                 lang,
@@ -3894,9 +3916,7 @@ def grant_consumables_for_user(
     else:
         event_type_set = None
 
-    academy_service = AcademyService.objects.filter(
-        academy_id=academy_id, service=service, **kwargs_academy
-    ).first()
+    academy_service = AcademyService.objects.filter(academy_id=academy_id, service=service, **kwargs_academy).first()
     if not academy_service:
         raise ValidationException(
             translation(
@@ -3918,9 +3938,7 @@ def grant_consumables_for_user(
     else:
         amount = float(amount)
 
-    service_item, _ = ServiceItem.get_or_create_for_service(
-        service=service, how_many=how_many, is_team_allowed=False
-    )
+    service_item, _ = ServiceItem.get_or_create_for_service(service=service, how_many=how_many, is_team_allowed=False)
 
     bag, invoice = create_externally_managed_bag_and_invoice(
         user=user,
@@ -4117,9 +4135,7 @@ def get_plan_financing_payment_schedule(plan_financing: PlanFinancing, *, lang: 
     remaining_installments = max(installments - installments_paid, 0)
     monthly_price = float(plan_financing.monthly_price or 0)
 
-    fulfilled_invoices = list(
-        plan_financing.invoices.filter(status=Invoice.Status.FULFILLED).order_by("paid_at", "id")
-    )
+    fulfilled_invoices = list(plan_financing.invoices.filter(status=Invoice.Status.FULFILLED).order_by("paid_at", "id"))
 
     paid_so_far = 0.0
     for invoice in fulfilled_invoices:
@@ -4146,15 +4162,12 @@ def get_plan_financing_payment_schedule(plan_financing: PlanFinancing, *, lang: 
             continue
         closure_dates.append(invoice.paid_at or invoice.created_at)
 
-    auto_credit_consumed = (
-        CreditLedgerEntry.objects.filter(
-            plan_financing=plan_financing,
-            scope=CreditLedgerEntry.Scope.PLAN_FINANCING,
-            entry_type=CreditLedgerEntry.EntryType.CREDIT_CONSUMED,
-            source_invoice__isnull=True,
-        )
-        .order_by("created_at", "id")
-    )
+    auto_credit_consumed = CreditLedgerEntry.objects.filter(
+        plan_financing=plan_financing,
+        scope=CreditLedgerEntry.Scope.PLAN_FINANCING,
+        entry_type=CreditLedgerEntry.EntryType.CREDIT_CONSUMED,
+        source_invoice__isnull=True,
+    ).order_by("created_at", "id")
     for entry in auto_credit_consumed:
         if entry.notes and "Automatic charge covered by accumulated credit" in entry.notes:
             closure_dates.append(entry.created_at)
@@ -4312,13 +4325,20 @@ def register_student_deposit(
         amount = float(data.get("amount"))
     except (TypeError, ValueError):
         raise ValidationException(
-            translation(lang, en="amount must be a positive number", es="amount debe ser un número positivo", slug="invalid-amount"),
+            translation(
+                lang,
+                en="amount must be a positive number",
+                es="amount debe ser un número positivo",
+                slug="invalid-amount",
+            ),
             code=400,
         )
 
     if amount <= 0:
         raise ValidationException(
-            translation(lang, en="amount must be greater than zero", es="amount debe ser mayor a cero", slug="invalid-amount"),
+            translation(
+                lang, en="amount must be greater than zero", es="amount debe ser mayor a cero", slug="invalid-amount"
+            ),
             code=400,
         )
 
@@ -4463,9 +4483,7 @@ def register_student_deposit(
     plan_financing.invoices.add(invoice)
     if installment_applied:
         # installments_paid remains the only source of truth for closed billing cycles.
-        PlanFinancing.objects.filter(pk=plan_financing.pk).update(
-            installments_paid=F("installments_paid") + 1
-        )
+        PlanFinancing.objects.filter(pk=plan_financing.pk).update(installments_paid=F("installments_paid") + 1)
         plan_financing.refresh_from_db(fields=["installments_paid"])
 
     # ── Persist ledger entry/entries (FIFO) ───────────────────────────────────
@@ -4738,9 +4756,6 @@ def set_virtual_balance(balance: ConsumableBalance, user: User) -> None:
             append("cohort_sets", id, slug, how_many, unit_type)
 
 
-
-
-
 def is_stripe_checkout_already_fulfilled(
     *,
     session: dict,
@@ -4939,6 +4954,80 @@ def apply_pricing_ratio(
         return price * ratio, ratio, None
 
     return price, None, None
+
+
+def get_plan_offer_operator_values(
+    spec: Optional[dict],
+    operators: set[str] = PLAN_OFFER_FILTER_OPERATORS,
+) -> dict[str, list[str]]:
+    result = {operator: [] for operator in operators}
+    if not isinstance(spec, dict):
+        return result
+
+    for operator in operators:
+        values = spec.get(operator) or []
+        if isinstance(values, list):
+            result[operator] = [value for value in values if isinstance(value, str)]
+
+    return result
+
+
+def plan_offer_matches_filters(
+    offer: PlanOffer,
+    country_code: Optional[str] = None,
+    cohort_slugs: Optional[Iterable[str]] = None,
+) -> bool:
+    """
+    Return whether a plan offer applies for the given country and cohort memberships.
+
+    Empty filters always match. Countries and cohorts filters are combined with AND.
+    A dimension is evaluated only when it is provided: ``country_code is None`` skips
+    countries, and ``cohort_slugs is None`` skips cohorts. An empty country still fails
+    a countries filter. An empty cohort list means the user belongs to no cohorts.
+    """
+    filters = offer.filters or {}
+    if not isinstance(filters, dict) or not filters:
+        return True
+
+    if country_code is not None:
+        country_filter = get_plan_offer_operator_values(filters.get("countries"))
+        if country_filter["in"] or country_filter["not_in"]:
+            normalized_country = country_code.strip().lower()
+            if not normalized_country:
+                return False
+
+            included = [value.lower() for value in country_filter["in"]]
+            excluded = [value.lower() for value in country_filter["not_in"]]
+            if included and normalized_country not in included:
+                return False
+            if excluded and normalized_country in excluded:
+                return False
+
+    if cohort_slugs is not None:
+        cohort_filter = get_plan_offer_operator_values(filters.get("cohorts"))
+        if cohort_filter["in"] or cohort_filter["not_in"]:
+            user_cohorts = {slug for slug in cohort_slugs if slug}
+            included = set(cohort_filter["in"])
+            excluded = set(cohort_filter["not_in"])
+            if included and not any(slug in included for slug in user_cohorts):
+                return False
+            if excluded and any(slug in excluded for slug in user_cohorts):
+                return False
+
+    return True
+
+
+def user_has_matching_plan_offers(plan: Plan, user: User) -> bool:
+    """
+    Return whether the user has at least one active plan offer for this original plan.
+
+    Expired offers are ignored. Cohort filters use the user's memberships. Country
+    filters are skipped here; the pricing page applies them with the current country.
+    """
+    utc_now = timezone.now()
+    offers = PlanOffer.objects.filter(original_plan=plan).filter(Q(expires_at=None) | Q(expires_at__gt=utc_now))
+    cohort_slugs = list(CohortUser.objects.filter(user=user).values_list("cohort__slug", flat=True))
+    return any(plan_offer_matches_filters(offer, cohort_slugs=cohort_slugs) for offer in offers)
 
 
 def create_seller_reward_coupons(coupons: list[Coupon], original_price: float, buyer_user: User) -> None:
@@ -5184,9 +5273,7 @@ def get_plan_addons_amount(bag: Bag, lang: str) -> float:
     return total
 
 
-def get_plan_addons_amounts_with_coupons(
-    bag: Bag, coupons: list[Coupon], lang: str
-) -> tuple[float, float]:
+def get_plan_addons_amounts_with_coupons(bag: Bag, coupons: list[Coupon], lang: str) -> tuple[float, float]:
     """
     Calculate the total one-shot amount for all plan addons in a bag,
     returning both:
@@ -5883,7 +5970,9 @@ def calculate_invoice_breakdown(
 
     # Use provided values or fall back to bag values
     effective_chosen_period = chosen_period if chosen_period is not None else bag.chosen_period
-    effective_how_many_installments = how_many_installments if how_many_installments is not None else bag.how_many_installments
+    effective_how_many_installments = (
+        how_many_installments if how_many_installments is not None else bag.how_many_installments
+    )
 
     # Ensure we have all plans loaded - use select_related/prefetch_related if needed
     plans = list(bag.plans.all())
@@ -5963,7 +6052,9 @@ def calculate_invoice_breakdown(
             if base_price > 0 and price_attr:
                 # Apply pricing ratio if country code is available
                 if bag.country_code:
-                    adjusted_price, _, c = apply_pricing_ratio(base_price, bag.country_code, plan, lang=lang, price_attr=price_attr)
+                    adjusted_price, _, c = apply_pricing_ratio(
+                        base_price, bag.country_code, plan, lang=lang, price_attr=price_attr
+                    )
                     if c:
                         currency_code = c.code.upper()
                     base_price = adjusted_price
@@ -6023,7 +6114,7 @@ def calculate_invoice_breakdown(
     plans = bag.plans.all()
     add_ons: dict[int, AcademyService] = {}
     services_in_plan_addons: set[int] = set()
-    
+
     for plan in plans:
         for add_on in plan.add_ons.filter(currency=currency):
             if add_on.service.id not in add_ons:
@@ -6129,10 +6220,10 @@ def build_plan_addons_financings(bag: Bag, invoice: Invoice, lang: str, conversi
             )
 
         financing.invoices.add(invoice)
-        
+
         if financing.how_many_installments == 1 and invoice.status == Invoice.Status.FULFILLED:
             financing.status = PlanFinancing.Status.FULLY_PAID
-        
+
         financing.save()
 
         tasks.build_service_stock_scheduler_from_plan_financing.delay(plan_financing_id=financing.id)
@@ -6351,8 +6442,7 @@ def sync_cohort_user_finantial_status_from_plan_financing(plan_financing: PlanFi
     user_id = plan_financing.user_id
 
     logger.info(
-        "sync_cohort_user_finantial_status start plan_financing_id=%s user_id=%s status=%s "
-        "next_payment_at=%s",
+        "sync_cohort_user_finantial_status start plan_financing_id=%s user_id=%s status=%s " "next_payment_at=%s",
         pf_id,
         user_id,
         status,
@@ -6453,8 +6543,7 @@ def sync_cohort_user_finantial_status_from_plan_financing(plan_financing: PlanFi
         CohortUser.objects.bulk_update(to_update, ["finantial_status"])
 
     logger.info(
-        "sync_cohort_user_finantial_status end plan_financing_id=%s user_id=%s "
-        "target=%s updated=%s",
+        "sync_cohort_user_finantial_status end plan_financing_id=%s user_id=%s " "target=%s updated=%s",
         pf_id,
         user_id,
         target,
@@ -6631,7 +6720,7 @@ def invite_user_to_subscription_team(
             ),
             "LINK": invite_link,
         }
-        
+
         # Add welcome video if available
         if invite.welcome_video:
             email_data["WELCOME_VIDEO"] = invite.welcome_video
@@ -6782,7 +6871,7 @@ def invite_user_to_plan_financing_team(
             ),
             "LINK": invite_link,
         }
-        
+
         # Add welcome video if available
         if invite.welcome_video:
             email_data["WELCOME_VIDEO"] = invite.welcome_video
@@ -7165,10 +7254,7 @@ def create_invited_plan_financing_for_user(
         )
 
     for c in all_cohorts:
-        if not (
-            c.available_as_saas is True
-            or (c.available_as_saas is None and academy.available_as_saas is True)
-        ):
+        if not (c.available_as_saas is True or (c.available_as_saas is None and academy.available_as_saas is True)):
             raise ValidationException(
                 translation(
                     lang,
@@ -7213,11 +7299,7 @@ def create_invited_plan_financing_for_user(
                 code=400,
             )
 
-    if (
-        uniq_negotiated is not None
-        and how_many_installments == 1
-        and not str(initial_payment_notes or "").strip()
-    ):
+    if uniq_negotiated is not None and how_many_installments == 1 and not str(initial_payment_notes or "").strip():
         raise ValidationException(
             translation(
                 lang,
@@ -7777,18 +7859,14 @@ def get_user_from_consumable_to_be_charged(
     if strategy in (
         SubscriptionBillingTeam.ConsumptionStrategy.PER_TEAM
         if isinstance(team, SubscriptionBillingTeam)
-        else PlanFinancingTeam.ConsumptionStrategy.PER_TEAM
-        if isinstance(team, PlanFinancingTeam)
-        else None
+        else PlanFinancingTeam.ConsumptionStrategy.PER_TEAM if isinstance(team, PlanFinancingTeam) else None
     ):
         return None
 
     if strategy in (
         SubscriptionBillingTeam.ConsumptionStrategy.PER_SEAT
         if isinstance(team, SubscriptionBillingTeam)
-        else PlanFinancingTeam.ConsumptionStrategy.PER_SEAT
-        if isinstance(team, PlanFinancingTeam)
-        else None
+        else PlanFinancingTeam.ConsumptionStrategy.PER_SEAT if isinstance(team, PlanFinancingTeam) else None
     ):
         return seat.user if (seat and seat.user) else resource.user
 
@@ -8070,71 +8148,81 @@ def process_auto_recharge(
 def calculate_single_coupon_stats(coupon: Coupon) -> dict:
     """
     Calculate detailed statistics for a single coupon.
-    
+
     Args:
         coupon: Coupon instance to calculate stats for
-    
+
     Returns:
         dict: Statistics dictionary with revenue, users, plans, referral, time_periods, payment_methods
     """
     from datetime import timedelta
     from django.db.models import Count, Min, Max, Sum, Avg
-    
+
     now = timezone.now()
     stats = {
         "times_used": coupon.times_used,
         "last_used_at": coupon.last_used_at.isoformat() if coupon.last_used_at else None,
     }
-    
+
     # Get all invoices that used this coupon (via subscriptions and plan financings)
     # The relationship is: Subscription/PlanFinancing -> invoices (ManyToMany) -> bag -> coupons
     # So we query invoices where the subscription/planfinancing has this coupon
     # and the invoice's bag also has this coupon (to ensure it was used in that transaction)
-    sub_invoices = Invoice.objects.filter(
-        subscription__coupons=coupon,
-        bag__coupons=coupon,
-        status=Invoice.Status.FULFILLED,
-    ).select_related("currency", "payment_method", "bag__user").distinct()
-    
-    pf_invoices = Invoice.objects.filter(
-        planfinancing__coupons=coupon,
-        bag__coupons=coupon,
-        status=Invoice.Status.FULFILLED,
-    ).select_related("currency", "payment_method", "bag__user").distinct()
-    
+    sub_invoices = (
+        Invoice.objects.filter(
+            subscription__coupons=coupon,
+            bag__coupons=coupon,
+            status=Invoice.Status.FULFILLED,
+        )
+        .select_related("currency", "payment_method", "bag__user")
+        .distinct()
+    )
+
+    pf_invoices = (
+        Invoice.objects.filter(
+            planfinancing__coupons=coupon,
+            bag__coupons=coupon,
+            status=Invoice.Status.FULFILLED,
+        )
+        .select_related("currency", "payment_method", "bag__user")
+        .distinct()
+    )
+
     # Combine both querysets
     all_invoices = list(sub_invoices) + list(pf_invoices)
-    
+
     if not all_invoices:
         # Return minimal stats if no usage
-        stats.update({
-            "first_used_at": None,
-            "revenue": {
-                "total_revenue_generated": 0.0,
-                "total_discount_given": 0.0,
-                "average_order_value": 0.0,
-                "currency": None,
-            },
-            "users": {
-                "unique_users": 0,
-                "repeat_users": 0,
-                "new_users": 0,
-            },
-            "plans": {},
-            "referral": None,
-            "time_periods": {
-                "last_7_days": {"times_used": 0, "revenue_generated": 0.0},
-                "last_30_days": {"times_used": 0, "revenue_generated": 0.0},
-                "last_90_days": {"times_used": 0, "revenue_generated": 0.0},
-            },
-            "payment_methods": {},
-        })
+        stats.update(
+            {
+                "first_used_at": None,
+                "revenue": {
+                    "total_revenue_generated": 0.0,
+                    "total_discount_given": 0.0,
+                    "average_order_value": 0.0,
+                    "currency": None,
+                },
+                "users": {
+                    "unique_users": 0,
+                    "repeat_users": 0,
+                    "new_users": 0,
+                },
+                "plans": {},
+                "referral": None,
+                "time_periods": {
+                    "last_7_days": {"times_used": 0, "revenue_generated": 0.0},
+                    "last_30_days": {"times_used": 0, "revenue_generated": 0.0},
+                    "last_90_days": {"times_used": 0, "revenue_generated": 0.0},
+                },
+                "payment_methods": {},
+            }
+        )
         return stats
-    
+
     # Calculate first_used_at (earliest invoice paid_at)
     first_used_at = min(inv.paid_at for inv in all_invoices)
     stats["first_used_at"] = first_used_at.isoformat()
-    
+
     # Revenue calculations
     total_revenue = sum(inv.amount for inv in all_invoices)
     # Calculate discount given (this is approximate - would need original price)
@@ -8145,17 +8233,17 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
         total_discount = total_revenue * coupon.discount_value / (1 - coupon.discount_value)
     elif coupon.discount_type == Coupon.Discount.FIXED_PRICE:
         total_discount = coupon.discount_value * len(all_invoices)
-    
+
     avg_order_value = total_revenue / len(all_invoices) if all_invoices else 0.0
     primary_currency = all_invoices[0].currency.code if all_invoices else None
-    
+
     stats["revenue"] = {
         "total_revenue_generated": round(total_revenue, 2),
         "total_discount_given": round(total_discount, 2),
         "average_order_value": round(avg_order_value, 2),
         "currency": primary_currency,
     }
-    
+
     # User statistics
     user_ids = [inv.bag.user_id for inv in all_invoices if inv.bag and inv.bag.user_id]
     unique_users = len(set(user_ids))
@@ -8163,13 +8251,13 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
     for user_id in user_ids:
         user_counts[user_id] = user_counts.get(user_id, 0) + 1
     repeat_users = sum(1 for count in user_counts.values() if count > 1)
-    
+
     stats["users"] = {
         "unique_users": unique_users,
         "repeat_users": repeat_users,
         "new_users": unique_users - repeat_users,  # Approximation
     }
-    
+
     # Plan breakdown
     plan_stats = {}
     for inv in all_invoices:
@@ -8190,7 +8278,7 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
             if inv.paid_at:
                 if plan_stats[plan_id]["last_used_at"] is None or inv.paid_at > plan_stats[plan_id]["last_used_at"]:
                     plan_stats[plan_id]["last_used_at"] = inv.paid_at.isoformat()
-    
+
     # Calculate discount per plan
     for plan_id, plan_stat in plan_stats.items():
         if coupon.discount_type == Coupon.Discount.PERCENT_OFF:
@@ -8200,9 +8288,9 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
         elif coupon.discount_type == Coupon.Discount.FIXED_PRICE:
             plan_stat["discount_given"] = round(coupon.discount_value * plan_stat["times_used"], 2)
         plan_stat["revenue_generated"] = round(plan_stat["revenue_generated"], 2)
-    
+
     stats["plans"] = plan_stats
-    
+
     # Referral statistics (if applicable)
     if coupon.referral_type != Coupon.Referral.NO_REFERRAL:
         # Calculate commissions paid
@@ -8210,10 +8298,10 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
             total_commissions = total_revenue * coupon.referral_value
         else:  # FIXED_PRICE
             total_commissions = coupon.referral_value * len(all_invoices)
-        
+
         unique_sellers = 1 if coupon.seller else 0
         unique_buyers = unique_users
-        
+
         stats["referral"] = {
             "total_commissions_paid": round(total_commissions, 2),
             "unique_sellers": unique_sellers,
@@ -8221,16 +8309,16 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
         }
     else:
         stats["referral"] = None
-    
+
     # Time period breakdowns
     seven_days_ago = now - timedelta(days=7)
     thirty_days_ago = now - timedelta(days=30)
     ninety_days_ago = now - timedelta(days=90)
-    
+
     last_7_days = [inv for inv in all_invoices if inv.paid_at >= seven_days_ago]
     last_30_days = [inv for inv in all_invoices if inv.paid_at >= thirty_days_ago]
     last_90_days = [inv for inv in all_invoices if inv.paid_at >= ninety_days_ago]
-    
+
     stats["time_periods"] = {
         "last_7_days": {
             "times_used": len(last_7_days),
@@ -8245,7 +8333,7 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
             "revenue_generated": round(sum(inv.amount for inv in last_90_days), 2),
         },
     }
-    
+
     # Payment method distribution
     payment_methods = {}
     for inv in all_invoices:
@@ -8254,7 +8342,7 @@ def calculate_single_coupon_stats(coupon: Coupon) -> dict:
             payment_methods[method_name] = payment_methods.get(method_name, 0) + 1
         else:
             payment_methods["unknown"] = payment_methods.get("unknown", 0) + 1
-    
+
     stats["payment_methods"] = payment_methods
 
     return stats
@@ -8350,6 +8438,7 @@ def resolve_plan_for_academy(
     *,
     require_academy_owned: bool = False,
     allow_global: bool = True,
+    allow_other_academy: bool = False,
 ) -> "Plan":
     from breathecode.payments.models import Plan
 
@@ -8395,7 +8484,7 @@ def resolve_plan_for_academy(
                 ),
                 code=403,
             )
-    elif plan.owner_id is not None and plan.owner_id != academy_id:
+    elif not allow_other_academy and plan.owner_id is not None and plan.owner_id != academy_id:
         raise ValidationException(
             translation(
                 lang,
@@ -8479,6 +8568,65 @@ def _cohort_slug_excluded(slug: str, patterns: list[str]) -> bool:
     return False
 
 
+def _macro_micro_links_among(cohort_ids: set[int]) -> dict[int, set[int]]:
+    """
+    Return macro_id -> set of micro_ids for pairs where both ids are in cohort_ids.
+    Uses Cohort.micro_cohorts M2M (from_cohort=macro, to_cohort=micro).
+    """
+    if not cohort_ids:
+        return {}
+    through = Cohort.micro_cohorts.through
+    links: dict[int, set[int]] = {}
+    for from_id, to_id in through.objects.filter(
+        from_cohort_id__in=cohort_ids,
+        to_cohort_id__in=cohort_ids,
+    ).values_list("from_cohort_id", "to_cohort_id"):
+        links.setdefault(from_id, set()).add(to_id)
+    return links
+
+
+def _pick_attribution_cohort(
+    enrollments: list[CohortUser],
+    m2m_macro_to_micros: dict[int, set[int]],
+) -> Cohort:
+    """
+    Choose which billable cohort to attribute a user to for ActiveUsersBill items.
+
+    Preference: if any billable enrollment is a macro linked to another billable
+    micro for the same user (via micro_cohorts M2M or CohortUser.source_macro_cohort),
+    attribute to that macro. Tie-break among preferred macros / fallback: lowest cohort id.
+    Non-billable macros (e.g. LATE) are never candidates — they are filtered out before this.
+    """
+    by_cohort_id = {cu.cohort_id: cu.cohort for cu in enrollments}
+    billable_ids = set(by_cohort_id)
+
+    preferred_macro_ids: set[int] = set()
+    for macro_id, micros in m2m_macro_to_micros.items():
+        if macro_id in billable_ids and (micros & billable_ids):
+            preferred_macro_ids.add(macro_id)
+
+    for cu in enrollments:
+        src = cu.source_macro_cohort_id
+        if not src or src not in billable_ids or src == cu.cohort_id:
+            continue
+        # Ignore inverted source_macro (e.g. mixer noise on the macro enrollment).
+        if src in (m2m_macro_to_micros.get(cu.cohort_id) or set()):
+            continue
+        preferred_macro_ids.add(src)
+
+    # Drop ids that are micros of another preferred macro.
+    micros_of_preferred: set[int] = set()
+    for macro_id in preferred_macro_ids:
+        micros_of_preferred |= m2m_macro_to_micros.get(macro_id) or set()
+    preferred_macro_ids -= micros_of_preferred
+
+    if preferred_macro_ids:
+        chosen_id = min(preferred_macro_ids)
+    else:
+        chosen_id = min(billable_ids)
+    return by_cohort_id[chosen_id]
+
+
 def generate_active_users_bill(
     academy: Academy,
     billing_date=None,
@@ -8487,6 +8635,9 @@ def generate_active_users_bill(
     """
     Create (or return existing) daily ActiveUsersBill for academy on billing_date.
     Idempotent on (academy, billing_date).
+
+    Each billable student is counted once. Cohort line attribution prefers a billable
+    macro when the student is also billable on a related micro; otherwise lowest cohort id.
     """
     if billing_date is None:
         billing_date = timezone.now().date()
@@ -8542,13 +8693,10 @@ def generate_active_users_bill(
 
     excluded_cohort_slugs: list[str] = []
     seen_excluded: set[int] = set()
-    billed_users: set[int] = set()
     skipped_no_student_profile = 0
     skipped_non_student_role = 0
-    duplicate_samples: list[str] = []
-    duplicate_user_count = 0
-    # cohort_id -> {user_ids, notes_parts, cohort}
-    by_cohort: dict[int, dict] = {}
+    # user_id -> list of billable CohortUser rows
+    billable_by_user: dict[int, list[CohortUser]] = {}
 
     for cu in cohort_users:
         cohort = cu.cohort
@@ -8567,37 +8715,55 @@ def generate_active_users_bill(
             skipped_no_student_profile += 1
             continue
 
-        if user_id in billed_users:
+        billable_by_user.setdefault(user_id, []).append(cu)
+
+    all_billable_cohort_ids = {cu.cohort_id for cus in billable_by_user.values() for cu in cus}
+    m2m_macro_to_micros = _macro_micro_links_among(all_billable_cohort_ids)
+
+    billed_users: set[int] = set()
+    duplicate_samples: list[str] = []
+    duplicate_user_count = 0
+    # cohort_id -> {user_ids, dup_count, cohort}
+    by_cohort: dict[int, dict] = {}
+
+    for user_id, enrollments in billable_by_user.items():
+        # Deduplicate same cohort_id if multiple rows somehow exist
+        seen_cohort: set[int] = set()
+        unique_enrollments: list[CohortUser] = []
+        for cu in enrollments:
+            if cu.cohort_id in seen_cohort:
+                continue
+            seen_cohort.add(cu.cohort_id)
+            unique_enrollments.append(cu)
+
+        chosen = _pick_attribution_cohort(unique_enrollments, m2m_macro_to_micros)
+        billed_users.add(user_id)
+        if chosen.id not in by_cohort:
+            by_cohort[chosen.id] = {"cohort": chosen, "user_ids": [], "dup_count": 0}
+        by_cohort[chosen.id]["user_ids"].append(user_id)
+
+        for cu in unique_enrollments:
+            if cu.cohort_id == chosen.id:
+                continue
             duplicate_user_count += 1
             if len(duplicate_samples) < 10:
-                email = getattr(user, "email", None) or str(user_id)
-                first_cohort = next(
-                    (data["cohort"].slug for data in by_cohort.values() if user_id in data["user_ids"]),
-                    "unknown",
-                )
-                duplicate_samples.append(f"{email} (already on {first_cohort})")
-            if cohort.id in by_cohort:
-                by_cohort[cohort.id]["dup_count"] += 1
+                email = getattr(cu.user, "email", None) or str(user_id)
+                duplicate_samples.append(f"{email} (already on {chosen.slug})")
+            if cu.cohort_id in by_cohort:
+                by_cohort[cu.cohort_id]["dup_count"] += 1
             else:
-                by_cohort[cohort.id] = {
-                    "cohort": cohort,
+                by_cohort[cu.cohort_id] = {
+                    "cohort": cu.cohort,
                     "user_ids": [],
                     "dup_count": 1,
                 }
-            continue
-
-        billed_users.add(user_id)
-        if cohort.id not in by_cohort:
-            by_cohort[cohort.id] = {"cohort": cohort, "user_ids": [], "dup_count": 0}
-        by_cohort[cohort.id]["user_ids"].append(user_id)
 
     # Drop cohorts that only had duplicates (no attributed users) from items — still note them on bill
     note_parts: list[str] = []
     if duplicate_user_count:
         sample = "; ".join(duplicate_samples)
         note_parts.append(
-            f"{duplicate_user_count} duplicate enrollment(s) disregarded"
-            + (f": {sample}" if sample else "")
+            f"{duplicate_user_count} duplicate enrollment(s) disregarded" + (f": {sample}" if sample else "")
         )
     if excluded_cohort_slugs:
         note_parts.append(
@@ -8605,13 +8771,9 @@ def generate_active_users_bill(
             + ", ".join(excluded_cohort_slugs[:20])
         )
     if skipped_no_student_profile:
-        note_parts.append(
-            f"{skipped_no_student_profile} enrollment(s) skipped (no student ProfileAcademy)"
-        )
+        note_parts.append(f"{skipped_no_student_profile} enrollment(s) skipped (no student ProfileAcademy)")
     if skipped_non_student_role:
-        note_parts.append(
-            f"{skipped_non_student_role} enrollment(s) skipped (non-student ProfileAcademy role)"
-        )
+        note_parts.append(f"{skipped_non_student_role} enrollment(s) skipped (non-student ProfileAcademy role)")
 
     unique_user_count = len(billed_users)
     total_amount = (price_per_user * unique_user_count).quantize(Decimal("0.01"))
@@ -8635,16 +8797,14 @@ def generate_active_users_bill(
         )
 
         items = []
-        for cohort_id, data in sorted(by_cohort.items(), key=lambda x: x[0]):
+        for _, data in sorted(by_cohort.items(), key=lambda x: x[0]):
             user_ids = data["user_ids"]
             if not user_ids:
                 continue
             user_count = len(user_ids)
             item_notes = ""
             if data["dup_count"]:
-                item_notes = (
-                    f"{data['dup_count']} student(s) on this cohort already billed on another cohort"
-                )
+                item_notes = f"{data['dup_count']} student(s) on this cohort already billed on another cohort"
             items.append(
                 ActiveUsersBillItem(
                     bill=bill,

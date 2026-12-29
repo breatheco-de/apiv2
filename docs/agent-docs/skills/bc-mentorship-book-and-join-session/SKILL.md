@@ -1,6 +1,6 @@
 ---
 name: bc-mentorship-book-and-join-session
-description: Use when directing students or mentors to book or join a mentorship via /mentor short links (Calendly book, meet URL, session close); do NOT use for creating mentors, reviewing session logs, or configuring payment plans.
+description: Use when directing students or mentors to book or join a mentorship via /mentor short links (booking URL, meet URL, session close); do NOT use for creating mentors, reviewing session logs, or configuring payment plans.
 requires:
   - bc-authenticate-student-authentication
 ---
@@ -13,11 +13,11 @@ Use when the user asks **what URL to open to book a mentor**, **how a student jo
 
 ## Concepts
 
-- **Book ≠ join.** Booking opens Calendly. Joining starts or enters the video session.
+- **Book ≠ join.** Booking opens the mentor `booking_url`. Joining starts or enters the video session.
 - **Short links live on the API host** under `/mentor/...` (HTML pages), not under `/v1/mentorship/`. Auth is the query param `?token=<auth_token>`.
 - **Same meet URL for student and mentor.** Role is determined by whose token is used. Do not invent a separate mentor-only meet API.
 - **Mentors close** the session at `/mentor/session/{session_id}?token=...`.
-- **Calendly-only self-serve booking.** Non-Calendly schedulers are unsupported for the student booking flow. Staff may create a one-off session with `POST /v1/mentorship/academy/session` as an exception — not a substitute for student self-booking.
+- **Calendly embeds; other URLs redirect.** A `calendly.com` `booking_url` stays on the API page inside the Calendly widget, and Calendly’s webhook creates the session. Any other scheduler redirects the browser to `booking_url` and does not create a `MentorshipSession`. Staff can still create a one-off session with `POST /v1/mentorship/academy/session`.
 - **Join consumes `join_mentorship`.** Students need that permission/consumable (often from a plan with a mentorship service set). Mentors joining with their own token follow the mentor path on the same URL.
 - **Live room:** service `video_provider` `GOOGLE_MEET` may redirect to Meet; `DAILY` renders an in-app room and shows the mentor backup URL as fallback.
 
@@ -27,7 +27,7 @@ Use when the user asks **what URL to open to book a mentor**, **how a student jo
 
 1. Load `bc-authenticate-student-authentication` (or staff auth if generating a token for a known user).
 2. Obtain an auth token for the **student** (to book/join as mentee) or the **mentor user** (to join/close as mentor).
-3. Confirm the mentor profile is `ACTIVE` or `UNLISTED` and has a Calendly `booking_url`. If not, stop and use `bc-mentorship-create-manage-mentor`.
+3. Confirm the mentor profile is `ACTIVE` or `UNLISTED` and has a `booking_url`. If not, stop and use `bc-mentorship-create-manage-mentor`.
 
 ### Step 2 — Student books a meeting
 
@@ -36,23 +36,23 @@ Give the student one of:
 - All mentor services: `{API_BASE}/mentor/{mentor_slug}?token={token}`
 - Specific service: `{API_BASE}/mentor/{mentor_slug}/service/{service_slug}?token={token}`
 
-The page embeds Calendly from the mentor’s `booking_url`. Service-specific booking should pass tracking so Calendly webhooks receive the service slug (`utm_campaign` = service slug). After booking, Calendly’s webhook creates/updates the session — do not invent webhook payloads.
+If `booking_url` is on `calendly.com`, the page embeds Calendly. Service-specific booking should pass tracking so Calendly webhooks receive the service slug (`utm_campaign` = service slug). After booking, Calendly’s webhook creates/updates the session — do not invent webhook payloads. Any other `booking_url` redirects the student to that URL and does not create a session.
 
 ### Step 3 — Student joins the meeting
 
-1. Prefer the direct join URL:  
+1. Prefer the direct join URL:
    `{API_BASE}/mentor/meet/{mentor_slug}/service/{service_slug}?token={token}`
-2. If the service is unknown, use the picker first:  
-   `{API_BASE}/mentor/meet/{mentor_slug}?token={token}`  
+2. If the service is unknown, use the picker first:
+   `{API_BASE}/mentor/meet/{mentor_slug}?token={token}`
    then continue to `/service/{service_slug}`.
 3. Optional query params: `redirect=true` (proceed into the room), `session={id}` (open a specific session), `extend=true` (extend when allowed).
 4. If join fails for missing `join_mentorship` permission or consumable credits, **stop**. Load `bc-authenticate-student-authentication` to verify permissions and `bc-payments-manage-plans` (or related payments skills) to fix plan/mentorship service set access. Do not duplicate plan setup inside this skill.
 
 ### Step 4 — Mentor joins and closes
 
-1. Mentor opens the **same** meet URL with the **mentor’s** token:  
+1. Mentor opens the **same** meet URL with the **mentor’s** token:
    `{API_BASE}/mentor/meet/{mentor_slug}/service/{service_slug}?token={mentor_token}`
-2. After the meeting, mentor closes / leaves feedback at:  
+2. After the meeting, mentor closes / leaves feedback at:
    `{API_BASE}/mentor/session/{session_id}?token={mentor_token}`
 3. Do not invent alternate mentor dashboard meet endpoints.
 
@@ -159,7 +159,7 @@ Response `201` (relevant fields):
 
 | Observation | What to do |
 |-------------|------------|
-| User asks for Cal.com / HubSpot booking | Refuse for self-serve: only Calendly-backed mentor profiles work. Point staff at mentor setup skill to fix `booking_url`, or use the staff one-off session exception. |
+| User asks for Cal.com / HubSpot booking | Allow that URL on the mentor. The book link redirects there. It does not create a session; use the staff one-off session when BreatheCode must track it. |
 | Join denied / no `join_mentorship` | Load student auth to confirm permission; load payments skills to attach mentorship service set / consumables. Do not invent bypass URLs. |
 | Mentor asks for a different meet URL than the student | Give the same `/mentor/meet/.../service/...` URL with the mentor’s token; close via `/mentor/session/{id}`. |
 | Mentor not ACTIVE/UNLISTED | Booking/meet short links fail readiness checks — fix mentor via `bc-mentorship-create-manage-mentor`. |
@@ -170,9 +170,9 @@ Response `201` (relevant fields):
 ## Checklist
 
 1. Token obtained for the correct role (student vs mentor).
-2. Mentor is ACTIVE/UNLISTED with Calendly booking URL.
+2. Mentor is ACTIVE/UNLISTED with a booking URL.
 3. Student book URL provided (`/mentor/{slug}` or with `/service/{service_slug}`).
 4. Student join URL provided (`/mentor/meet/{slug}/service/{service_slug}?token=...`).
 5. Mentor given the same meet URL (mentor token) and session close URL.
 6. If join failed on credits/permission, payments + auth skills loaded instead of guessing.
-7. No non-Calendly scheduler recommended for self-serve booking.
+7. Non-Calendly booking URLs are redirects only; do not tell the user a session was created.
