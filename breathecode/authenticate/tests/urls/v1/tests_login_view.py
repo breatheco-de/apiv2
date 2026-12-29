@@ -3,14 +3,17 @@ Test cases for GET/POST /v1/auth/view/login (hosted HTML login).
 """
 
 import base64
+import html
 from unittest.mock import MagicMock, patch
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 from django.contrib.auth.hashers import make_password
 from django.http import HttpResponseRedirect
 from django.urls.base import reverse_lazy
 from rest_framework import status
+
+from breathecode.authenticate.actions import get_app_url
 
 @pytest.fixture(autouse=True)
 def setup(db, monkeypatch: pytest.MonkeyPatch):
@@ -250,3 +253,50 @@ def test_login_view__post__rate_limited(client, database, monkeypatch: pytest.Mo
     response = client.post(url, payload)
     assert response.status_code == status.HTTP_200_OK
     assert b"Too many login attempts" in response.content
+
+
+def _signup_href_from_response(content: bytes) -> str:
+    marker = b'href="'
+    signup_label = b">Sign up</a>"
+    label_idx = content.find(signup_label)
+    assert label_idx != -1
+
+    href_start = content.rfind(marker, 0, label_idx)
+    assert href_start != -1
+    href_start += len(marker)
+    href_end = content.find(b'"', href_start)
+    assert href_end != -1
+    return html.unescape(content[href_start:href_end].decode("utf-8"))
+
+
+def test_login_view__get__signup_link_default_plan(client):
+    callback = "https://roleplay.4geeks.com/"
+    url = reverse_lazy("authenticate:login_view") + "?" + urlencode({"url": callback})
+    response = client.get(url)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert b"Don't have an account?" in response.content
+
+    signup_href = _signup_href_from_response(response.content)
+    parsed = urlparse(signup_href)
+    query = parse_qs(parsed.query)
+
+    assert signup_href.startswith(f"{get_app_url()}/checkout?")
+    assert query["plan"] == ["4geeks-basic-subscription"]
+    assert query["callback"] == [callback]
+
+
+def test_login_view__get__signup_link_custom_plan(client):
+    callback = "https://roleplay.4geeks.com/"
+    plan = "custom-plan"
+    url = reverse_lazy("authenticate:login_view") + "?" + urlencode({"url": callback, "plan": plan})
+    response = client.get(url)
+
+    assert response.status_code == status.HTTP_200_OK
+
+    signup_href = _signup_href_from_response(response.content)
+    query = parse_qs(urlparse(signup_href).query)
+
+    assert signup_href.startswith(f"{get_app_url()}/checkout?")
+    assert query["plan"] == [plan]
+    assert query["callback"] == [callback]

@@ -669,7 +669,10 @@ class ACOldClient(object):
                 # In case the response is not valid JSON.
                 error_message = response.text
 
-            raise Exception(f"Error when saving contact on AC: {error_message}")
+            error_message = str(error_message).strip() or response.reason or "empty response"
+
+            # FormEntry.storage_status_text is limited to 250 characters
+            raise Exception(f"Error when saving contact on AC (HTTP {response.status_code}): {error_message}"[:250])
 
     def _parse(self, response):
         if response["result_code"] == 1:

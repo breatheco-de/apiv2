@@ -255,6 +255,7 @@
       <form method="post" novalidate>
         {% csrf_token %}
         {{ form.url }}
+        <input type="hidden" name="plan" value="{{ plan }}" />
 
         <div class="field">
           <label for="{{ form.email.id_for_label }}">Email</label>
@@ -290,6 +291,13 @@
       <p class="footer-link">
         <a href="/v1/auth/password/reset?url={{ redirect_url }}">Forgot your password?</a>
       </p>
+
+      {% if signup_url %}
+      <p class="footer-link">
+        Don't have an account?
+        <a href="{{ signup_url }}">Sign up</a>
+      </p>
+      {% endif %}
     </main>
   </body>
 </html>

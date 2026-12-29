@@ -3645,6 +3645,16 @@ def login_html_view(request):
     _dict = request.GET.copy()
     form = LoginForm(_dict)
     captcha_context = get_login_captcha_context()
+    default_plan = "4geeks-basic-subscription"
+    plan = (request.POST.get("plan") or request.GET.get("plan") or default_plan).strip() or default_plan
+
+    def build_signup_url(redirect_url=None):
+        raw_url = redirect_url if redirect_url is not None else request.GET.get("url", None)
+        callback = decode_redirect_url(raw_url)
+        if not callback or not is_allowed_redirect_url(callback):
+            return None
+
+        return f"{get_app_url()}/checkout?{urlencode({'plan': plan, 'callback': callback})}"
 
     def render_login(redirect_url=None):
         return shortcuts.render(
@@ -3653,6 +3663,8 @@ def login_html_view(request):
             {
                 "form": form,
                 "redirect_url": redirect_url if redirect_url is not None else request.GET.get("url", None),
+                "plan": plan,
+                "signup_url": build_signup_url(redirect_url),
                 **captcha_context,
             },
         )
